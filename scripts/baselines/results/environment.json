@@ -1,0 +1,138 @@
+{
+ "cpu": "Apple M4 Pro",
+ "os": "macOS-27.3-arm64-arm-64bit",
+ "python": "3.12.10",
+ "node": "v24.3.0",
+ "ffmpeg": "ffmpeg version 9.0.2",
+ "packages": {
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "opencv-python": "5.1.0.95",
+  "trackpy": "0.7",
+  "numba": "0.68.1",
+  "torch": "2.16.0",
+  "ultralytics": "8.4.254",
+  "lap": "0.5.14"
+ },
+ "wasm": {
+  "bytes": 2927068,
+  "sha256": "8621e9122b4157d63969ba9be516f896b4b8a1fcc19be8a0ef2a9776bbd4a61f"
+ },
+ "weights": {
+  "yolo26n.pt": {
+   "bytes": 5544453,
+   "sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef"
+  },
+  "yolo26x.pt": {
+   "bytes": 118667365,
+   "sha256": "9fdd44a31c504547ffb81d2c6d9e6dac3493c8eaa8b0398d3f43bae6c7003e92"
+  }
+ },
+ "frames": {
+  "Q1_vortex_swarm_1200": {
+   "numFrames": 90,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "cd3df40420e1b52f5fc92450c1eeb1dacec7c91a955dc59e043d294d1574deb9"
+  },
+  "Q2_murmuration_1200": {
+   "numFrames": 90,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "06e5589b7fc927fbba7fd7a8b261f56a36ccf90fadb65d358f155654df54e4cf"
+  },
+  "Q3_modal_beam_1152": {
+   "numFrames": 120,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "7c40984ac58f29dd084af03d2f6c83754f10aded0edfbf929d5cce2e853fd08f"
+  },
+  "Q4_starling_murmuration_1000": {
+   "numFrames": 390,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "d27c94f8aa7d9123bf0c118c316fd7fbc8a1d46e28fb910bd07e21d293dfdf62"
+  },
+  "SWEEP_1536": {
+   "numFrames": 30,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "8f2ad2ab3682d6f4640939792ffb634aeed346fc0ba5b27940628473c0647278"
+  },
+  "carom_billiards_impulses@hd": {
+   "numFrames": 174,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "33fd7059df10a32e6f72a8a731a1380fa4e6644d186129072276cf26da748e57"
+  },
+  "carom_billiards_impulses@sd": {
+   "numFrames": 174,
+   "w": 320,
+   "h": 180,
+   "fps": 30,
+   "rgbaSha256": "c18170961bda922acb22a6362e42ed8833b5649f39f60bb08bb0aaff786a5276"
+  },
+  "galileo_pendulum_peg@hd": {
+   "numFrames": 201,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "65ca77e307712410d3f4835cd027d91734efe3a6481985e554e5b00e0675a723"
+  },
+  "galileo_pendulum_peg@sd": {
+   "numFrames": 201,
+   "w": 320,
+   "h": 180,
+   "fps": 30,
+   "rgbaSha256": "d44439a6f3d85dcc8b319a595a578d0056d2ccb841ef2537b4eb86836f4f02b2"
+  },
+  "harmonic_metronome_phase@hd": {
+   "numFrames": 195,
+   "w": 640,
+   "h": 360,
+   "fps": 30,
+   "rgbaSha256": "8d4577f3e6eece4c37019f6f85ba789d3df293cfc1b73170db050877300302d9"
+  },
+  "harmonic_metronome_phase@sd": {
+   "numFrames": 195,
+   "w": 320,
+   "h": 180,
+   "fps": 30,
+   "rgbaSha256": "fac8c139ef2207c834e8cd676afe7d59f6661897f2284f16247159d3e1823574"
+  },
+  "juggling_ballistic@hd": {
+   "numFrames": 136,
+   "w": 640,
+   "h": 360,
+   "fps": 25,
+   "rgbaSha256": "1b347dd377eece54f8a5d9f3831b11bab4d6c39a2361d8db6f93b108147335e2"
+  },
+  "juggling_ballistic@sd": {
+   "numFrames": 136,
+   "w": 320,
+   "h": 180,
+   "fps": 25,
+   "rgbaSha256": "b5087fc9108d38bf108282d81fafdfb702af3965d55d253f7b2ab39c84ba6696"
+  },
+  "roundabout_occlusion@hd": {
+   "numFrames": 159,
+   "w": 640,
+   "h": 360,
+   "fps": 24,
+   "rgbaSha256": "775d4a5723c39240d1cbc234a66c9e5b92047ecbd90924c2e1057f95549fea89"
+  },
+  "roundabout_occlusion@sd": {
+   "numFrames": 159,
+   "w": 320,
+   "h": 180,
+   "fps": 24,
+   "rgbaSha256": "f30650b5b3cadc609c5fed5d3c5bc866fed88b19b661a8dc39266ea6440eca62"
+  }
+ }
+}
