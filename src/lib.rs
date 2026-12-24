@@ -53,7 +53,7 @@ fn linked_static_end_bytes() -> u32 {
 /// fails if the `.rodata` end is not `88,000` and prints the size to set here. Not used by any
 /// code; `#[used]` keeps it in the binary.
 #[cfg(target_arch = "wasm32")]
-const RODATA_PAD_BYTES: usize = 576;
+const RODATA_PAD_BYTES: usize = 528;
 #[cfg(target_arch = "wasm32")]
 #[used]
 static RODATA_PAD: [u8; RODATA_PAD_BYTES] = [0xA5; RODATA_PAD_BYTES];

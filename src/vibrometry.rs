@@ -1572,70 +1572,84 @@ impl VibrometryState {
 
                 let mut ex = 0usize;
                 while ex < frame_w {
-                    let ex_m = ex.saturating_sub(1);
-                    let ex_p = (ex + 1).min(frame_w - 1);
-                    let dx_half = if ex_p > ex_m {
-                        0.5 / ((ex_p - ex_m) as f32)
+                    // Interior columns four at a time; the two edge columns (one-sided x
+                    // difference) and the remainder one by one.
+                    let (n, sums) = if ex >= 1 && ex + 4 < frame_w {
+                        (4, band_col_sums4(luma, &self.ref_luma_q16, frame_w, ex, by0, by1))
                     } else {
-                        0.0
-                    };
-                    let mut s_xx = 0.0f32;
-                    let mut s_xy = 0.0f32;
-                    let mut s_yy = 0.0f32;
-                    let mut b_x = 0.0f32;
-                    let mut b_y = 0.0f32;
-                    let mut ey = by0;
-                    while ey < by1 {
-                        let r = ey * frame_w;
-                        let rm = (ey - 1) * frame_w;
-                        let rp = (ey + 1) * frame_w;
-                        let cur_c = luma[r + ex];
-                        let ref_c = (self.ref_luma_q16[r + ex] as f32) * REF_INV;
-                        let di = cur_c - ref_c;
-
-                        let cur_dx = luma[r + ex_p] - luma[r + ex_m];
-                        let ref_dx = ((self.ref_luma_q16[r + ex_p] as f32)
-                            - (self.ref_luma_q16[r + ex_m] as f32))
-                            * REF_INV;
-                        let gx = dx_half * (cur_dx + ref_dx);
-
-                        let cur_dy = luma[rp + ex] - luma[rm + ex];
-                        let ref_dy = ((self.ref_luma_q16[rp + ex] as f32)
-                            - (self.ref_luma_q16[rm + ex] as f32))
-                            * REF_INV;
-                        let gy = 0.25 * (cur_dy + ref_dy);
-
-                        s_xx += gx * gx;
-                        s_xy += gx * gy;
-                        s_yy += gy * gy;
-                        b_x -= gx * di;
-                        b_y -= gy * di;
-                        ey += 1;
-                    }
-
-                    let tr = s_xx + s_yy;
-                    if nrows > 0 && tr >= col_floor {
-                        let det = s_xx * s_yy - s_xy * s_xy;
-                        let (mut u_ex, mut u_ey) = if det > 0.04 * tr * tr {
-                            ((s_yy * b_x - s_xy * b_y) / det, (s_xx * b_y - s_xy * b_x) / det)
+                        let ex_m = ex.saturating_sub(1);
+                        let ex_p = (ex + 1).min(frame_w - 1);
+                        let dx_half = if ex_p > ex_m {
+                            0.5 / ((ex_p - ex_m) as f32)
                         } else {
-                            (b_x / tr, b_y / tr)
+                            0.0
                         };
-                        u_ex = u_ex.clamp(-3.0, 3.0);
-                        u_ey = u_ey.clamp(-3.0, 3.0);
-                        let (u_sx, u_sy) = rotate_disp_to_sensor(u_ex, u_ey, orientation);
-                        self.band_row_ux[ex] = u_sx;
-                        self.band_row_uy[ex] = u_sy;
-                        self.band_row_ok[ex] = 1;
-                        m_xx += u_sx * u_sx;
-                        m_xy += u_sx * u_sy;
-                        m_yy += u_sy * u_sy;
-                    } else {
-                        self.band_row_ux[ex] = 0.0;
-                        self.band_row_uy[ex] = 0.0;
-                        self.band_row_ok[ex] = 0;
+                        let mut s_xx = 0.0f32;
+                        let mut s_xy = 0.0f32;
+                        let mut s_yy = 0.0f32;
+                        let mut b_x = 0.0f32;
+                        let mut b_y = 0.0f32;
+                        let mut ey = by0;
+                        while ey < by1 {
+                            let r = ey * frame_w;
+                            let rm = (ey - 1) * frame_w;
+                            let rp = (ey + 1) * frame_w;
+                            let cur_c = luma[r + ex];
+                            let ref_c = (self.ref_luma_q16[r + ex] as f32) * REF_INV;
+                            let di = cur_c - ref_c;
+
+                            let cur_dx = luma[r + ex_p] - luma[r + ex_m];
+                            let ref_dx = ((self.ref_luma_q16[r + ex_p] as f32)
+                                - (self.ref_luma_q16[r + ex_m] as f32))
+                                * REF_INV;
+                            let gx = dx_half * (cur_dx + ref_dx);
+
+                            let cur_dy = luma[rp + ex] - luma[rm + ex];
+                            let ref_dy = ((self.ref_luma_q16[rp + ex] as f32)
+                                - (self.ref_luma_q16[rm + ex] as f32))
+                                * REF_INV;
+                            let gy = 0.25 * (cur_dy + ref_dy);
+
+                            s_xx += gx * gx;
+                            s_xy += gx * gy;
+                            s_yy += gy * gy;
+                            b_x -= gx * di;
+                            b_y -= gy * di;
+                            ey += 1;
+                        }
+
+                        (1, [[s_xx, 0.0, 0.0, 0.0], [s_xy, 0.0, 0.0, 0.0], [s_yy, 0.0, 0.0, 0.0], [b_x, 0.0, 0.0, 0.0], [b_y, 0.0, 0.0, 0.0]])
+                    };
+                    let mut lane = 0usize;
+                    while lane < n {
+                        let (s_xx, s_xy, s_yy) = (sums[0][lane], sums[1][lane], sums[2][lane]);
+                        let (b_x, b_y) = (sums[3][lane], sums[4][lane]);
+                        let col = ex + lane;
+                        let tr = s_xx + s_yy;
+                        if nrows > 0 && tr >= col_floor {
+                            let det = s_xx * s_yy - s_xy * s_xy;
+                            let (mut u_ex, mut u_ey) = if det > 0.04 * tr * tr {
+                                ((s_yy * b_x - s_xy * b_y) / det, (s_xx * b_y - s_xy * b_x) / det)
+                            } else {
+                                (b_x / tr, b_y / tr)
+                            };
+                            u_ex = u_ex.clamp(-3.0, 3.0);
+                            u_ey = u_ey.clamp(-3.0, 3.0);
+                            let (u_sx, u_sy) = rotate_disp_to_sensor(u_ex, u_ey, orientation);
+                            self.band_row_ux[col] = u_sx;
+                            self.band_row_uy[col] = u_sy;
+                            self.band_row_ok[col] = 1;
+                            m_xx += u_sx * u_sx;
+                            m_xy += u_sx * u_sy;
+                            m_yy += u_sy * u_sy;
+                        } else {
+                            self.band_row_ux[col] = 0.0;
+                            self.band_row_uy[col] = 0.0;
+                            self.band_row_ok[col] = 0;
+                        }
+                        lane += 1;
                     }
-                    ex += 1;
+                    ex += n;
                 }
             }
 
@@ -3206,6 +3220,73 @@ mod warmup_accumulate_tests {
     }
 }
 
+#[inline(always)]
+fn ld4(a: &[f32], i: usize) -> v128 {
+    crate::simd_ops::load_f32x4(a[i..i + 4].try_into().unwrap())
+}
+
+/// `q[i..i + 4]` as `f32x4` (exact: the values are below 2^16).
+#[inline(always)]
+fn cvt4(q: &[u16], i: usize) -> v128 {
+    let lo = (q[i] as u64)
+        | ((q[i + 1] as u64) << 16)
+        | ((q[i + 2] as u64) << 32)
+        | ((q[i + 3] as u64) << 48);
+    f32x4_convert_u32x4(u32x4_extend_low_u16x8(u64x2(lo, 0)))
+}
+
+/// Columns `ex..ex + 4` of `extract_signed_band_displacements` (scan along `ex`), over `ey` in
+/// `by0..by1` (`by0 >= 1`, `by1 < frame_h`, `1 <= ex`, `ex + 4 < frame_w`): `[s_xx, s_xy, s_yy,
+/// b_x, b_y]`, lane `k` for column `ex + k`. Each lane is one column's scalar loop: the same
+/// operations on the same values in the same row order, so every sum keeps its bits.
+#[inline(always)]
+fn band_col_sums4(
+    luma: &[f32],
+    q: &[u16],
+    frame_w: usize,
+    ex: usize,
+    by0: usize,
+    by1: usize,
+) -> [[f32; 4]; 5] {
+    const REF_INV: f32 = 1.0 / ((REF_WARM_TARGET as f32) * 4095.0);
+    let quarter = f32x4_splat(0.25);
+    let inv = f32x4_splat(REF_INV);
+    let mut v = [f32x4_splat(0.0); 5];
+    let mut ey = by0;
+    while ey < by1 {
+        let c = ey * frame_w + ex;
+        let (m, p) = (c - frame_w, c + frame_w);
+        let lc: &[f32; 6] = luma[c - 1..c + 5].try_into().unwrap();
+        let lm: &[f32; 4] = luma[m..m + 4].try_into().unwrap();
+        let lp: &[f32; 4] = luma[p..p + 4].try_into().unwrap();
+        let qc: &[u16; 6] = q[c - 1..c + 5].try_into().unwrap();
+        let qm: &[u16; 4] = q[m..m + 4].try_into().unwrap();
+        let qp: &[u16; 4] = q[p..p + 4].try_into().unwrap();
+
+        let di = f32x4_sub(ld4(lc, 1), f32x4_mul(cvt4(qc, 1), inv));
+        let cur_dx = f32x4_sub(ld4(lc, 2), ld4(lc, 0));
+        let ref_dx = f32x4_mul(f32x4_sub(cvt4(qc, 2), cvt4(qc, 0)), inv);
+        let gx = f32x4_mul(quarter, f32x4_add(cur_dx, ref_dx));
+        let cur_dy = f32x4_sub(ld4(lp, 0), ld4(lm, 0));
+        let ref_dy = f32x4_mul(f32x4_sub(cvt4(qp, 0), cvt4(qm, 0)), inv);
+        let gy = f32x4_mul(quarter, f32x4_add(cur_dy, ref_dy));
+
+        v[0] = f32x4_add(v[0], f32x4_mul(gx, gx));
+        v[1] = f32x4_add(v[1], f32x4_mul(gx, gy));
+        v[2] = f32x4_add(v[2], f32x4_mul(gy, gy));
+        v[3] = f32x4_sub(v[3], f32x4_mul(gx, di));
+        v[4] = f32x4_sub(v[4], f32x4_mul(gy, di));
+        ey += 1;
+    }
+    let mut out = [[0.0f32; 4]; 5];
+    let mut k = 0usize;
+    while k < 5 {
+        crate::simd_ops::store_f32x4(&mut out[k], v[k]);
+        k += 1;
+    }
+    out
+}
+
 /// One row of `extract_signed_band_displacements` (scan along `ey`): over `ex` in `bx0..bx1`, in
 /// that order, `s_xx += gx * gx`, `s_xy += gx * gy`, `s_yy += gy * gy`, `b_x -= gx * di` and
 /// `b_y -= gy * di`, with the row's `di`, `gx` and `gy` (`r`, `rm`, `rp`: the row and its clamped
@@ -3228,19 +3309,6 @@ fn band_row_sums(
     dy_half: f32,
 ) -> (f32, f32, f32, f32, f32) {
     const REF_INV: f32 = 1.0 / ((REF_WARM_TARGET as f32) * 4095.0);
-    #[inline(always)]
-    fn ld4(a: &[f32], i: usize) -> v128 {
-        crate::simd_ops::load_f32x4(a[i..i + 4].try_into().unwrap())
-    }
-    // `q[i..i + 4]` as `f32x4` (exact: the values are below 2^16).
-    #[inline(always)]
-    fn cvt4(q: &[u16], i: usize) -> v128 {
-        let lo = (q[i] as u64)
-            | ((q[i + 1] as u64) << 16)
-            | ((q[i + 2] as u64) << 32)
-            | ((q[i + 3] as u64) << 48);
-        f32x4_convert_u32x4(u32x4_extend_low_u16x8(u64x2(lo, 0)))
-    }
     let quarter = f32x4_splat(0.25);
     let inv = f32x4_splat(REF_INV);
     let dyh = f32x4_splat(dy_half);
@@ -3400,6 +3468,54 @@ mod band_row_sums_tests {
                     bits(reference(&luma, &q, r, rm, rp, bx0, bx1, dy_half)),
                     "ey = {ey}, bx0 = {bx0}, bx1 = {bx1}"
                 );
+            }
+        }
+    }
+
+    /// The scalar column loop `band_col_sums4` replaced, at an interior column (`dx_half` 0.25).
+    fn col_reference(luma: &[f32], q: &[u16], w: usize, ex: usize, by0: usize, by1: usize) -> [f32; 5] {
+        const REF_INV: f32 = 1.0 / ((REF_WARM_TARGET as f32) * 4095.0);
+        let mut s = [0.0f32; 5];
+        for ey in by0..by1 {
+            let (r, rm, rp) = (ey * w, (ey - 1) * w, (ey + 1) * w);
+            let di = luma[r + ex] - (q[r + ex] as f32) * REF_INV;
+            let cur_dx = luma[r + ex + 1] - luma[r + ex - 1];
+            let ref_dx = ((q[r + ex + 1] as f32) - (q[r + ex - 1] as f32)) * REF_INV;
+            let gx = 0.25 * (cur_dx + ref_dx);
+            let cur_dy = luma[rp + ex] - luma[rm + ex];
+            let ref_dy = ((q[rp + ex] as f32) - (q[rm + ex] as f32)) * REF_INV;
+            let gy = 0.25 * (cur_dy + ref_dy);
+            s[0] += gx * gx;
+            s[1] += gx * gy;
+            s[2] += gy * gy;
+            s[3] -= gx * di;
+            s[4] -= gy * di;
+        }
+        s
+    }
+
+    #[test]
+    fn simd_col_sums_match_scalar() {
+        let (w, h) = (40usize, 24usize);
+        let mut state = 0x9e37_79b9u32;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        };
+        let luma: Vec<f32> = (0..w * h).map(|_| next() as f32 / u32::MAX as f32).collect();
+        let q: Vec<u16> = (0..w * h).map(|_| (next() % 65_521) as u16).collect();
+        // Every interior start column; empty, one-row and full-height bands.
+        for (by0, by1) in [(1, h - 1), (1, 2), (5, 18), (3, 3), (5, 4)] {
+            for ex in 1..w - 4 {
+                let got = band_col_sums4(&luma, &q, w, ex, by0, by1);
+                for lane in 0..4 {
+                    let want = col_reference(&luma, &q, w, ex + lane, by0, by1);
+                    for k in 0..5 {
+                        assert_eq!(got[k][lane].to_bits(), want[k].to_bits(), "ex = {ex}, lane = {lane}, k = {k}, by = {by0}..{by1}");
+                    }
+                }
             }
         }
     }
