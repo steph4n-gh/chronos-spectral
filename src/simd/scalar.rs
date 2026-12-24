@@ -600,6 +600,13 @@ pub fn f64x2_sqrt(a: v128) -> v128 {
     lanewise!(get_f64 => put_f64, 2, |a| if a.is_nan() { quiet_f64(a) } else { sqrt_f64(a) })
 }
 
+/// Both lanes rounded to `f32` (nearest, ties to even) in lanes 0 and 1; lanes 2 and 3 are `+0.0`.
+#[inline]
+pub fn f32x4_demote_f64x2_zero(a: v128) -> v128 {
+    let a = get_f64(a);
+    put_f32([a[0] as f32, a[1] as f32, 0.0, 0.0])
+}
+
 // ---------------------------------------------------------------------------------------------
 // i8x16 / u8x16.
 // ---------------------------------------------------------------------------------------------

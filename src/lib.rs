@@ -53,7 +53,7 @@ fn linked_static_end_bytes() -> u32 {
 /// fails if the `.rodata` end is not `88,000` and prints the size to set here. Not used by any
 /// code; `#[used]` keeps it in the binary.
 #[cfg(target_arch = "wasm32")]
-const RODATA_PAD_BYTES: usize = 576;
+const RODATA_PAD_BYTES: usize = 528;
 #[cfg(target_arch = "wasm32")]
 #[used]
 static RODATA_PAD: [u8; RODATA_PAD_BYTES] = [0xA5; RODATA_PAD_BYTES];
@@ -7096,7 +7096,7 @@ pub(crate) unsafe fn pre_tick_on(a: &mut Arena, dt_sec: f32) {
     }
 
     // 1. Fused SIMD128 Planar Unpack + Coarse Luma/Chroma Pyramid (eliminates 3 full-frame read passes)
-    let y_sq_sub = rgba_to_planar_and_pool160_simd128(
+    let (y_sq_sub, row_means_done) = rgba_to_planar_and_pool160_simd128(
         a.rgba_ring[slot_in].as_ptr(),
         a.luma.as_mut_ptr(),
         a.chroma_rg.as_mut_ptr(),
@@ -7107,8 +7107,11 @@ pub(crate) unsafe fn pre_tick_on(a: &mut Arena, dt_sec: f32) {
         frame_w,
         frame_h,
         scale_px,
+        &mut a.row_luma_means[slot_in],
     );
-    compute_row_luma_means_simd128(&a.luma, &mut a.row_luma_means[slot_in], frame_w, frame_h);
+    if !row_means_done {
+        compute_row_luma_means_simd128(&a.luma, &mut a.row_luma_means[slot_in], frame_w, frame_h);
+    }
     let y_cnt_sub = ((frame_pixels + 15) / 16).max(1) as f32;
     let rms_y = wasm_sqrtf(y_sq_sub / y_cnt_sub);
 

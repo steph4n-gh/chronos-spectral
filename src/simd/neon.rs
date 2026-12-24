@@ -460,6 +460,12 @@ pub fn f64x2_sqrt(a: v128) -> v128 {
     from_f64s(unsafe { vsqrtq_f64(f64s(a)) })
 }
 
+/// `fcvtn`: rounds to nearest, ties to even, and clears the upper half.
+#[inline(always)]
+pub fn f32x4_demote_f64x2_zero(a: v128) -> v128 {
+    from_f32s(unsafe { vcombine_f32(vcvt_f32_f64(f64s(a)), vdup_n_f32(0.0)) })
+}
+
 // ---------------------------------------------------------------------------------------------
 // i8x16 / u8x16.
 // ---------------------------------------------------------------------------------------------

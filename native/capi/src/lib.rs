@@ -1,4 +1,4 @@
-//! Multi-instance C ABI (`ChronosEngine*`) for the native CHRONOS-SPECTRAL kernel (v3.5.0, ABI 4).
+//! Multi-instance C ABI (`ChronosEngine*`) for the native CHRONOS-SPECTRAL kernel (v3.5.1, ABI 4).
 //!
 //! Kept in its own crate (`native/capi/`) so the core `#![no_std]` Wasm module stays zero-import
 //! and `native/replay/kernel.rs`'s export census over `src/*.rs` stays untouched.

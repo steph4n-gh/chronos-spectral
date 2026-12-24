@@ -15,9 +15,10 @@
 //!   fabricates uncalibrated gas density or temperature without external optical/Gladstone-Dale constants.
 
 use crate::simd::{
-    f32x4_add, f32x4_extract_lane, f32x4_floor, f32x4_gt, f32x4_lt, f32x4_max, f32x4_min,
-    f32x4_mul, f32x4_splat, f32x4_sqrt, f32x4_sub, f64x2, f64x2_add, f64x2_extract_lane,
-    f64x2_mul, f64x2_splat, f64x2_sqrt, f64x2_sub, i32x4_bitmask, v128, v128_and,
+    f32x4_add, f32x4_demote_f64x2_zero, f32x4_extract_lane, f32x4_floor, f32x4_gt, f32x4_lt,
+    f32x4_max, f32x4_min, f32x4_mul, f32x4_splat, f32x4_sqrt, f32x4_sub, f64x2, f64x2_add,
+    f64x2_extract_lane, f64x2_mul, f64x2_splat, f64x2_sqrt, f64x2_sub, i32x4_bitmask,
+    i64x2_shuffle, v128, v128_and,
 };
 
 pub const BOS_GRID_W: usize = 256;
@@ -470,6 +471,12 @@ fn ld4<const N: usize>(a: &[f32; N], i: usize) -> v128 {
 #[inline(always)]
 fn st4<const N: usize>(a: &mut [f32; N], i: usize, v: v128) {
     crate::simd_ops::store_f32x4((&mut a[i..i + 4]).try_into().unwrap(), v);
+}
+
+/// Stores `[lo[0], lo[1], hi[0], hi[1]]`, each rounded to `f32` as by `as f32`, to `a[i..i + 4]`.
+#[inline(always)]
+fn st4_f64<const N: usize>(a: &mut [f32; N], i: usize, lo: v128, hi: v128) {
+    st4(a, i, i64x2_shuffle::<0, 2>(f32x4_demote_f64x2_zero(lo), f32x4_demote_f64x2_zero(hi)));
 }
 
 struct PatchRefData {
@@ -1192,6 +1199,19 @@ fn ref_patch_reduce_with_lmin(
         return false;
     }
 
+    // With every pixel valid the masks are all `1.0`, and multiplying by `1.0` changes nothing.
+    let all = out.m_cnt == 64;
+    let mask2 = |flag: &[u8; 64], k: usize| -> v128 {
+        if all {
+            f64x2_splat(1.0)
+        } else {
+            f64x2(
+                if flag[k] != 0 { 1.0 } else { 0.0 },
+                if flag[k + 1] != 0 { 1.0 } else { 0.0 },
+            )
+        }
+    };
+
     let inv_m = 1.0 / (out.m_cnt as f64);
     let mu_t = sum_t * inv_m;
     out.mu_t = mu_t;
@@ -1210,10 +1230,7 @@ fn ref_patch_reduce_with_lmin(
     let v_mu_t = f64x2_splat(mu_t);
     let mut k = 0usize;
     while k < 64 {
-        let m0 = f64x2(
-            if out.valid_flag[k] != 0 { 1.0 } else { 0.0 },
-            if out.valid_flag[k + 1] != 0 { 1.0 } else { 0.0 },
-        );
+        let m0 = mask2(&out.valid_flag, k);
         let dt0 = f64x2_mul(
             f64x2_sub(f64x2(out.t[k] as f64, out.t[k + 1] as f64), v_mu_t),
             m0,
@@ -1226,10 +1243,7 @@ fn ref_patch_reduce_with_lmin(
         dot_tgx0 = f64x2_add(dot_tgx0, f64x2_mul(dt0, gx0));
         dot_tgy0 = f64x2_add(dot_tgy0, f64x2_mul(dt0, gy0));
 
-        let m1 = f64x2(
-            if out.valid_flag[k + 2] != 0 { 1.0 } else { 0.0 },
-            if out.valid_flag[k + 3] != 0 { 1.0 } else { 0.0 },
-        );
+        let m1 = mask2(&out.valid_flag, k + 2);
         let dt1 = f64x2_mul(
             f64x2_sub(f64x2(out.t[k + 2] as f64, out.t[k + 3] as f64), v_mu_t),
             m1,
@@ -1282,10 +1296,7 @@ fn ref_patch_reduce_with_lmin(
     let mut h_yy1 = f64x2_splat(0.0);
     let mut k = 0usize;
     while k < 64 {
-        let m0 = f64x2(
-            if out.valid_flag[k] != 0 { 1.0 } else { 0.0 },
-            if out.valid_flag[k + 1] != 0 { 1.0 } else { 0.0 },
-        );
+        let m0 = mask2(&out.valid_flag, k);
         let dt0 = f64x2_sub(f64x2(out.t[k] as f64, out.t[k + 1] as f64), v_mu_t);
         let gxp0 = f64x2_mul(
             f64x2_sub(
@@ -1301,18 +1312,11 @@ fn ref_patch_reduce_with_lmin(
             ),
             m0,
         );
-        out.gx_perp[k] = f64x2_extract_lane::<0>(gxp0) as f32;
-        out.gx_perp[k + 1] = f64x2_extract_lane::<1>(gxp0) as f32;
-        out.gy_perp[k] = f64x2_extract_lane::<0>(gyp0) as f32;
-        out.gy_perp[k + 1] = f64x2_extract_lane::<1>(gyp0) as f32;
         h_xx0 = f64x2_add(h_xx0, f64x2_mul(gxp0, gxp0));
         h_xy0 = f64x2_add(h_xy0, f64x2_mul(gxp0, gyp0));
         h_yy0 = f64x2_add(h_yy0, f64x2_mul(gyp0, gyp0));
 
-        let m1 = f64x2(
-            if out.valid_flag[k + 2] != 0 { 1.0 } else { 0.0 },
-            if out.valid_flag[k + 3] != 0 { 1.0 } else { 0.0 },
-        );
+        let m1 = mask2(&out.valid_flag, k + 2);
         let dt1 = f64x2_sub(f64x2(out.t[k + 2] as f64, out.t[k + 3] as f64), v_mu_t);
         let gxp1 = f64x2_mul(
             f64x2_sub(
@@ -1328,10 +1332,8 @@ fn ref_patch_reduce_with_lmin(
             ),
             m1,
         );
-        out.gx_perp[k + 2] = f64x2_extract_lane::<0>(gxp1) as f32;
-        out.gx_perp[k + 3] = f64x2_extract_lane::<1>(gxp1) as f32;
-        out.gy_perp[k + 2] = f64x2_extract_lane::<0>(gyp1) as f32;
-        out.gy_perp[k + 3] = f64x2_extract_lane::<1>(gyp1) as f32;
+        st4_f64(&mut out.gx_perp, k, gxp0, gxp1);
+        st4_f64(&mut out.gy_perp, k, gyp0, gyp1);
         h_xx1 = f64x2_add(h_xx1, f64x2_mul(gxp1, gxp1));
         h_xy1 = f64x2_add(h_xy1, f64x2_mul(gxp1, gyp1));
         h_yy1 = f64x2_add(h_yy1, f64x2_mul(gyp1, gyp1));

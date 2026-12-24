@@ -69,10 +69,10 @@ macro_rules! layer_items {
             // Type and constructors.
             v128, f32x4, f64x2, i16x8, i32x4, u32x4, u64x2,
             // f32x4.
-            f32x4_abs, f32x4_add, f32x4_convert_i32x4, f32x4_convert_u32x4, f32x4_div,
-            f32x4_extract_lane, f32x4_floor, f32x4_ge, f32x4_gt, f32x4_le, f32x4_lt, f32x4_max,
-            f32x4_min, f32x4_mul, f32x4_nearest, f32x4_neg, f32x4_pmax, f32x4_pmin,
-            f32x4_replace_lane, f32x4_splat, f32x4_sqrt, f32x4_sub,
+            f32x4_abs, f32x4_add, f32x4_convert_i32x4, f32x4_convert_u32x4,
+            f32x4_demote_f64x2_zero, f32x4_div, f32x4_extract_lane, f32x4_floor, f32x4_ge,
+            f32x4_gt, f32x4_le, f32x4_lt, f32x4_max, f32x4_min, f32x4_mul, f32x4_nearest, f32x4_neg,
+            f32x4_pmax, f32x4_pmin, f32x4_replace_lane, f32x4_splat, f32x4_sqrt, f32x4_sub,
             // f64x2.
             f64x2_add, f64x2_extract_lane, f64x2_mul, f64x2_splat, f64x2_sqrt, f64x2_sub,
             // i8x16 / u8x16.
