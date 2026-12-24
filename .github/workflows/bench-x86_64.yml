@@ -1,0 +1,117 @@
+name: Native x86-64 timing
+
+# Times the SSE backend against the wasm in V8 on a hosted x86-64 runner
+# (docs/VERIFICATION_AND_BENCHMARKS.md, "x86-64 timing on hosted runners"). It gates nothing: it is
+# not part of ci.yml, never runs on a push to main, and only fails if the benchmark itself does (a
+# build error, a wrong backend, or a kernel result that differs from the recording).
+# The traces are recorded on the runner first, so no input is downloaded.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Interleaved rounds (one process per round, workload and side)"
+        default: "3"
+      passes:
+        description: "Measured passes per process"
+        default: "3"
+      workloads:
+        description: "Comma-separated scenario ids (node scripts/record_canonical_traces.mjs --list)"
+        default: "hero_sd,hero_hd,hero_suite,mp4_occlusion,swarm_1200,bos,hodge,rs_vibrometry,conservation,covariance,ingest_roi"
+  pull_request:
+    paths:
+      - ".github/workflows/bench-x86_64.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-x86_64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench-sse:
+    name: SSE backend vs wasm on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash # with pipefail, which the default shell lacks
+    env:
+      CARGO_TERM_COLOR: always
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+      ROUNDS: ${{ inputs.rounds || '3' }}
+      PASSES: ${{ inputs.passes || '3' }}
+      WORKLOADS: ${{ inputs.workloads || 'hero_sd,hero_hd,hero_suite,mp4_occlusion,swarm_1200,bos,hodge,rs_vibrometry,conservation,covariance,ingest_roi' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Record the machine
+        run: |
+          mkdir -p "$RUNNER_TEMP/bench"
+          lscpu | tee "$RUNNER_TEMP/bench/lscpu.txt"
+          test "$(uname -m)" = x86_64
+
+      - name: Install ffmpeg (the real-MP4 and H.264 workloads)
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install the Rust toolchain pinned in rust-toolchain.toml
+        run: |
+          PINNED="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$PINNED" --profile minimal --target wasm32-unknown-unknown --no-self-update
+          rustc -vV
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build the timed binary (release profile)
+        run: cargo build --release --manifest-path native/Cargo.toml --target host-tuple --bin chronos_replay
+
+      # The latency budgets inside the harnesses are scaled further than the recorder's default of 32
+      # because the runner is slower than the machine that default was chosen on. Budgets are checks
+      # only; they do not change what is recorded.
+      - name: Record the canonical workloads
+        run: node scripts/record_canonical_traces.mjs --out="$RUNNER_TEMP/traces" --only="$WORKLOADS" --budget-scale=128
+
+      - name: Time both sides
+        run: |
+          IFS=, read -r -a ids <<< "$WORKLOADS"
+          node scripts/bench_native_vs_wasm.mjs \
+            --native=sse=native/target/x86_64-unknown-linux-gnu/release/chronos_replay \
+            --rounds="$ROUNDS" --warmup=2 --passes="$PASSES" --out="$RUNNER_TEMP/bench" \
+            "${ids[@]/#/$RUNNER_TEMP/traces/}" | tee "$RUNNER_TEMP/bench/console.txt"
+          BACKEND="$(jq -r .sides.sse.backend "$RUNNER_TEMP/bench/summary.json")"
+          if [ "$BACKEND" != sse ]; then
+            echo "FAIL: timed backend ${BACKEND}, expected sse" >&2
+            exit 1
+          fi
+
+      - name: Write the job summary
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/bench"
+          {
+            echo "### SSE backend vs wasm in V8 on a hosted runner"
+            echo
+            echo "$(sed -n 's/^Model name: *//p' lscpu.txt), $(nproc) vCPUs; Node $(node --version); $(rustc --version); commit ${GITHUB_SHA}; ${ROUNDS} rounds x ${PASSES} passes. A shared virtual machine: read the ratios and round ranges, not the absolute times."
+            echo
+            if [ -f summary.md ]; then cat summary.md; else echo "No results: the run stopped before the benchmark finished."; fi
+            echo
+            printf '<details><summary>lscpu</summary>\n\n<pre>\n'
+            cat lscpu.txt
+            printf '</pre>\n</details>\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-x86_64
+          path: ${{ runner.temp }}/bench/
+          if-no-files-found: warn

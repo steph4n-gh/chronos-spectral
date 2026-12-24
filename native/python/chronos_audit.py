@@ -27,7 +27,9 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:  # already there when installed; never move site-packages ahead of the stdlib
+    sys.path.insert(0, _HERE)
 from chronos_spectral import (  # noqa: E402
     AUDIT_CLAIM_3D_TRANSLATION,
     AUDIT_CLAIM_CONTINUOUS_CAPTURE,
@@ -1387,6 +1389,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_st.add_argument("--lib", default=None)
 
     args = parser.parse_args(argv)
+    if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):
+        # Records are UTF-8 JSON; a redirected Windows stdout defaults to the ANSI code page.
+        sys.stdout.reconfigure(encoding="utf-8")
     if args.cmd == "laws":
         print(json.dumps({"schema": SCHEMA_RECORD, "abi": CHRONOS_ABI_VERSION, "axes": LAW_REGISTRY, "profiles": sorted(PROFILES)}, indent=2))
         return 0

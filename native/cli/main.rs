@@ -34,21 +34,30 @@ struct CliOpts {
     max_frames: Option<usize>,
 }
 
+const USAGE: &str = "Usage:\n  chronos analyze <input1> [input2 ...] [--sd|--hd|--720p] [--fps 30|auto]\n                  \
+     [--jobs N] [--hwaccel] [--crop x,y,w,h] [--raw-in WxH]\n                  \
+     [--lab-mode 0|1|2] [--swarm 0|1|2] [--bos 0|1|2] [--hodge 0|1|2] [--k 8]\n                  \
+     [--seed x,y,w,h] [--out tracks.json] [--csv tracks.csv] [--ndjson stream.ndjson|-]\n                  \
+     [--max-frames N]\n  chronos --version\n  chronos --help";
+
+/// A usage error: the text goes to stderr and the exit status is 2.
 fn usage() -> ! {
-    eprintln!(
-        "Usage:\n  chronos analyze <input1> [input2 ...] [--sd|--hd|--720p] [--fps 30|auto]\n                  \
-         [--jobs N] [--hwaccel] [--crop x,y,w,h] [--raw-in WxH]\n                  \
-         [--lab-mode 0|1|2] [--swarm 0|1|2] [--bos 0|1|2] [--hodge 0|1|2] [--k 8]\n                  \
-         [--seed x,y,w,h] [--out tracks.json] [--csv tracks.csv] [--ndjson stream.ndjson|-]\n                  \
-         [--max-frames N]"
-    );
+    eprintln!("{USAGE}");
     std::process::exit(2);
 }
 
 fn parse_args() -> CliOpts {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
+    if args.is_empty() {
         usage();
+    }
+    if args[0] == "-h" || args[0] == "--help" {
+        println!("{USAGE}");
+        std::process::exit(0);
+    }
+    if args[0] == "-V" || args[0] == "--version" {
+        println!("chronos {} ({})", env!("CARGO_PKG_VERSION"), chronos_spectral::simd::BACKEND_NAME);
+        std::process::exit(0);
     }
     let mut i = 0usize;
     if args[0] == "analyze" {
@@ -484,7 +493,7 @@ fn run_one(input: &str, opts: &CliOpts, multi: bool) {
         let json_path = derive_batch_path(json_base, input, multi);
         let mut wtr = BufWriter::new(File::create(&json_path).expect("create json"));
         writeln!(wtr, "{{").unwrap();
-        writeln!(wtr, "  \"version\": \"3.2.0\",").unwrap();
+        writeln!(wtr, "  \"version\": \"{}\",", env!("CARGO_PKG_VERSION")).unwrap();
         writeln!(wtr, "  \"backend\": \"{}\",", chronos_spectral::simd::BACKEND_NAME).unwrap();
         writeln!(
             wtr,

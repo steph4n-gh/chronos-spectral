@@ -16,6 +16,8 @@ permissions:
 #                                Gates S and N) on the NEON backend, then scalar at kernel level.
 #   native-scalar-linux-x86_64   Linux x86_64: the scalar reference backend at kernel level, the
 #                                full Gate N scenario set included.
+#   native-windows-x86_64        Windows, MSVC: the native test suites, Gates S and N on the SSE
+#                                backend, and the Python bindings against chronos_capi.dll.
 # Non-blocking Miri shards run in their own workflow (.github/workflows/miri.yml) so their
 # runtime does not delay pages.yml, which deploys as soon as this workflow concludes `success`.
 #
@@ -193,3 +195,56 @@ jobs:
           cargo test --quiet --config "$DENY_WARNINGS" --target host-tuple --features simd-force-scalar
           cargo test --quiet --config "$DENY_WARNINGS" --manifest-path native/Cargo.toml --target host-tuple --features simd-force-scalar
           node scripts/gate_native_parity.mjs --features=simd-force-scalar
+
+  # No build cache: a cold build is what a new Windows user gets. No ffmpeg on the runner, so Gate N
+  # runs the scenarios the macOS job runs; real-MP4 input is covered on SSE by the Linux jobs.
+  native-windows-x86_64:
+    name: Native SSE backend on Windows (MSVC; test suites, Gates S and N, Python bindings)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain pinned in rust-toolchain.toml
+        run: |
+          PINNED="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$PINNED" --profile minimal --target wasm32-unknown-unknown --no-self-update
+          rustc -vV
+          test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-pc-windows-msvc
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Native test suites (SSE backend against the scalar reference, kernel ticks, engine SDK)
+        run: |
+          DENY_WARNINGS="target.'cfg(all())'.rustflags = ['-D', 'warnings']"
+          cargo test --quiet --config "$DENY_WARNINGS" --target host-tuple
+          cargo test --quiet --config "$DENY_WARNINGS" --manifest-path native/Cargo.toml --target host-tuple
+
+      - name: Gate S (SIMD layer conformance in V8)
+        run: node scripts/gate_simd_conformance.mjs
+
+      - name: Gate N (whole-kernel parity with the wasm)
+        run: node scripts/gate_native_parity.mjs --scenarios=hodge,conservation,swarm,depth,wind,dense_audit
+
+      - name: C ABI library and Python chronos-audit suite
+        run: |
+          DENY_WARNINGS="target.'cfg(all())'.rustflags = ['-D', 'warnings']"
+          cargo build --quiet --release --config "$DENY_WARNINGS" --manifest-path native/capi/Cargo.toml --target host-tuple --target-dir native/target
+          python -m unittest discover -s native/python -p 'test_*.py'

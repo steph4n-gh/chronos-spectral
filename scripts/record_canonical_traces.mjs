@@ -23,9 +23,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ROOT } from './trace_lib.mjs';
 
-const HOOK = path.join(ROOT, 'scripts', 'trace_hook.mjs');
+// A file: URL, because `--import` takes a module specifier: a Windows path (D:\...) is not one.
+const HOOK_URL = pathToFileURL(path.join(ROOT, 'scripts', 'trace_hook.mjs')).href;
 const MB = 1024 * 1024;
 
 // Each scenario runs one existing harness. `maxInstances` bounds harnesses
@@ -159,7 +161,7 @@ function runScenario(s, remaining) {
   fs.mkdirSync(dir, { recursive: true });
   const env = {
     ...process.env,
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${HOOK}`.trim(),
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${HOOK_URL}`.trim(),
     CHRONOS_TRACE_DIR: dir,
     CHRONOS_TRACE_LABEL: s.id,
     CHRONOS_TRACE_MAX_BYTES: String(Math.min(instanceBytes, remaining)),

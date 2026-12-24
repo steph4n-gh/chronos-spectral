@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
 import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 
 const runExplicitGc = (() => {
   try {
@@ -26,7 +27,7 @@ const runExplicitGc = (() => {
   }
 })();
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WASM_PATH = path.join(ROOT, 'web', 'chronos_spectral.wasm');
 const SAMPLES_DIR = path.join(ROOT, 'web', 'samples');
 const GT_PATH = path.join(ROOT, 'scripts', 'gt_mp4_reference.json');
@@ -4897,9 +4898,15 @@ const modeTitle = dualModeFlag
   : 'Legacy Default';
 const resTitle = resModes.map((r) => (r === 1 ? '640x360 HD' : '320x180 SD')).join(' + ');
 
-console.log('========================================================================');
-console.log(` CHRONOS-SPECTRAL // Real-Camera MP4 Calibration Suite (${resTitle} | ${modeTitle})`);
-console.log('========================================================================');
+// Importing this file (scripts/baselines/) exposes the metric code below and runs no clip.
+const isMainModule =
+  Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+
+if (isMainModule) {
+  console.log('========================================================================');
+  console.log(` CHRONOS-SPECTRAL // Real-Camera MP4 Calibration Suite (${resTitle} | ${modeTitle})`);
+  console.log('========================================================================');
+}
 
 let allPassed = true;
 let totalResults = 0;
@@ -4907,7 +4914,7 @@ let passedResults = 0;
 const pooledPairedDiffs = [];
 const pooledTrialMeans = [];
 
-for (const resMode of resModes) {
+for (const resMode of isMainModule ? resModes : []) {
   for (const clip of CLIPS) {
     if (dualModeFlag) {
       const res = await runPairedDualModeClip(clip, resMode);
@@ -4974,10 +4981,23 @@ const manifestTag = !allPassed && strictGate
   : strictGate
   ? 'PASS'
   : 'DIAGNOSTIC';
-console.log(
-  `\n[Calibration Manifest] status=${manifestTag} | results=${passedResults}/${totalResults} | clips=${CLIPS.length} (${useStarling ? 'starling' : 'legacy'}) | res=[${resModes.map((r) => (r === 1 ? 'HD' : 'SD')).join(',')}]`
-);
+if (isMainModule) {
+  console.log(
+    `\n[Calibration Manifest] status=${manifestTag} | results=${passedResults}/${totalResults} | clips=${CLIPS.length} (${useStarling ? 'starling' : 'legacy'}) | res=[${resModes.map((r) => (r === 1 ? 'HD' : 'SD')).join(',')}]`
+  );
+}
 
 if (strictGate && !allPassed) {
   process.exit(1);
 }
+
+export {
+  CORE_CLIPS,
+  acquirePooledWasmSession,
+  createClipAccumulator,
+  createMotState,
+  finalizeMotStats,
+  recordMotFrame,
+  recordSessionFrame,
+  streamMp4Frames,
+};

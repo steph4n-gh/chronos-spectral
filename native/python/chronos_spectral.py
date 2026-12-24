@@ -285,6 +285,10 @@ def _default_lib_path() -> Path:
     ext = {"Darwin": "dylib", "Windows": "dll"}.get(platform.system(), "so")
     prefix = "" if platform.system() == "Windows" else "lib"
     fname = f"{prefix}chronos_capi.{ext}"
+    # An installed wheel carries the library next to this module (build_wheel.py puts it there).
+    bundled = Path(__file__).resolve().parent / "_chronos_capi" / fname
+    if bundled.exists():
+        return bundled
     candidates = []
     for base in (native_root / "target", native_root / "capi" / "target"):
         for sub in (
@@ -293,6 +297,7 @@ def _default_lib_path() -> Path:
             "x86_64-apple-darwin/release",
             "x86_64-unknown-linux-gnu/release",
             "aarch64-unknown-linux-gnu/release",
+            "x86_64-pc-windows-msvc/release",
             "debug",
         ):
             candidates.append(base / sub / fname)

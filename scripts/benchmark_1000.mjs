@@ -19,8 +19,9 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WASM_PATH = path.join(ROOT, 'web', 'chronos_spectral.wasm');
 const SAMPLES_DIR = path.join(ROOT, 'web', 'samples');
 const STARLING_MP4 = path.join(SAMPLES_DIR, 'starling_murmuration_1000.mp4');
@@ -9065,7 +9066,57 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Importing this file (scripts/baselines/) exposes the generators and metric code below and runs no suite.
+const isMainModule =
+  Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+
+if (isMainModule) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+/**
+ * Ground truth of one runCapacitySweep() scene, for scripts/baselines/. Repeats the lattice and rotation written
+ * inline in runCapacitySweep(), which is left untouched; scripts/baselines/verify_evaluator.mjs fails if the kernel's
+ * score on this copy differs from the SWEEP row.
+ */
+function createSweepScene(cap) {
+  const fps = 30;
+  const dtSec = 1.0 / fps;
+  const numFrames = 30;
+  const cols = cap === 512 ? 32 : cap === 1000 ? 40 : 48;
+  const base = makeJitteredLattice(cols, cap / cols, 28, 612, 24, 336);
+  const gtFrames = [];
+  for (let f = 0; f < numFrames; f++) {
+    const ct = Math.cos(0.20 * f * dtSec);
+    const st = Math.sin(0.20 * f * dtSec);
+    const pts = [];
+    for (const b of base) {
+      const dx = b.x - 320.0;
+      const dy = b.y - 180.0;
+      const x = 320.0 + dx * ct - dy * st;
+      const y = 180.0 + dx * st + dy * ct;
+      if (x > 10 && x < 630 && y > 10 && y < 350) pts.push({ gtId: b.gtId, x, y });
+    }
+    gtFrames.push(pts);
+  }
+  return { fps, dtSec, numFrames, gtFrames };
+}
+
+export {
+  STARLING_MP4,
+  clearFrameDarkBg,
+  createClearMotEvaluator,
+  createQ1VortexScene,
+  createQ2MurmurationScene,
+  createQ3ModalBeamScene,
+  createSweepScene,
+  measureStarlingDarkExtremaPrecision,
+  readMicroTracksStrict,
+  setupHdSession,
+  stampParticleBlob,
+  streamMp4Frames,
+  warmupWasmAndLanczosJit,
+};

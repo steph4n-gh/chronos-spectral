@@ -14,8 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { CONTROL_REGISTRY, BAY_PANEL_OWNERSHIP } from '../web/ui/core/registry.js';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML_PATH = path.join(ROOT, 'web/index.html');
 const html = fs.readFileSync(HTML_PATH, 'utf8');
 
