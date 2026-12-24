@@ -149,14 +149,14 @@ Each [release](https://github.com/steph4n-gh/chronos-spectral/releases) carries,
 
 ```bash
 # Python 3.9+ audit verifier (macOS arm64 shown; pick the wheel for your platform)
-gh release download v3.5.0 -R steph4n-gh/chronos-spectral -p '*macosx_11_0_arm64.whl'
-pip install ./chronos_audit-3.5.0-py3-none-macosx_11_0_arm64.whl
+gh release download v3.5.1 -R steph4n-gh/chronos-spectral -p '*macosx_11_0_arm64.whl'
+pip install ./chronos_audit-3.5.1-py3-none-macosx_11_0_arm64.whl
 chronos-audit scan clip.mp4 --profile standard
 
 # Native CLI and C library
-gh release download v3.5.0 -R steph4n-gh/chronos-spectral -p '*macos-arm64.tar.gz'
-tar -xzf chronos-spectral-v3.5.0-macos-arm64.tar.gz
-./chronos-spectral-v3.5.0-macos-arm64/chronos analyze clip.mp4 --hd --ndjson -
+gh release download v3.5.1 -R steph4n-gh/chronos-spectral -p '*macos-arm64.tar.gz'
+tar -xzf chronos-spectral-v3.5.1-macos-arm64.tar.gz
+./chronos-spectral-v3.5.1-macos-arm64/chronos analyze clip.mp4 --hd --ndjson -
 ```
 
 `SHA256SUMS` in the same release covers every file. The macOS binaries are not notarized: if you download them with a browser, run `xattr -d com.apple.quarantine <file>` first.
