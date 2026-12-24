@@ -3678,16 +3678,14 @@ unsafe fn pack4_le_tol16_simd128(
     tol: v128,
     zero_i32: v128,
 ) -> v128 {
-    i8x16_narrow_i16x8(
-        i16x8_narrow_i32x4(
-            i32x4_eq(u8x16_sub_sat(v0, tol), zero_i32),
-            i32x4_eq(u8x16_sub_sat(v1, tol), zero_i32),
-        ),
-        i16x8_narrow_i32x4(
-            i32x4_eq(u8x16_sub_sat(v2, tol), zero_i32),
-            i32x4_eq(u8x16_sub_sat(v3, tol), zero_i32),
-        ),
-    )
+    // Bytes above `tol` leave a non-zero 32-bit lane. The signed saturating narrows keep zero at
+    // zero and any other value non-zero (they clamp, never wrap), so one compare at the end tells
+    // the same lanes apart as a compare per input.
+    let over = i8x16_narrow_i16x8(
+        i16x8_narrow_i32x4(u8x16_sub_sat(v0, tol), u8x16_sub_sat(v1, tol)),
+        i16x8_narrow_i32x4(u8x16_sub_sat(v2, tol), u8x16_sub_sat(v3, tol)),
+    );
+    u8x16_le(over, zero_i32)
 }
 
 #[inline(always)]
@@ -24101,4 +24099,43 @@ pub(crate) unsafe fn warp_streak_and_eca_fused_simd128(
     *out_sig2 = sig2;
     *out_eval_count = eval_cnt;
     Some(if len > 0 { (eval_cnt as f32) / (len as f32) } else { 0.0 })
+}
+
+#[cfg(test)]
+mod pack4_le_tol_tests {
+    use super::*;
+
+    /// Every byte value in every byte position, alone and over a lane at the tolerance: the packed
+    /// mask is `0xFF` exactly for the lanes whose four bytes are all `<= tol`.
+    #[test]
+    fn mask_matches_per_lane_compare() {
+        for tol in [0u8, 3, 254] {
+            for fill in [0u8, tol] {
+                for pos in 0..64usize {
+                    for val in 0..=255u8 {
+                        let mut d = [fill; 64];
+                        d[pos] = val;
+                        let mut got = [0u8; 16];
+                        // SAFETY: four 16-byte loads inside `d` and one 16-byte store to `got`.
+                        unsafe {
+                            let v = |i: usize| v128_load(d.as_ptr().add(16 * i) as *const v128);
+                            let m = pack4_le_tol16_simd128(
+                                v(0),
+                                v(1),
+                                v(2),
+                                v(3),
+                                u8x16_splat(tol),
+                                i32x4_splat(0),
+                            );
+                            v128_store(got.as_mut_ptr() as *mut v128, m);
+                        }
+                        for (lane, g) in got.iter().enumerate() {
+                            let ok = d[4 * lane..4 * lane + 4].iter().all(|&b| b <= tol);
+                            assert_eq!(*g, if ok { 0xFF } else { 0 }, "tol {tol} pos {pos} val {val} lane {lane}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
