@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `3.5.x` (`main`, `v3.5.0`) | Yes |
+| `3.5.x` (`main`, `v3.5.1`) | Yes |
 | `< 3.5` | No |
 
 ## Architecture & Threat Boundary

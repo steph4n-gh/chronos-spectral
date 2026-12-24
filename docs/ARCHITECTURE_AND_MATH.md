@@ -4,7 +4,7 @@ CHRONOS-SPECTRAL solves real-time multi-target tracking, continuum flow analysis
 
 ## 1. End-to-end execution and static arena architecture
 
-All compute state lives in one static aligned struct (`Arena` in [src/lib.rs](../src/lib.rs)), compiled to `wasm32-unknown-unknown` with `+simd128` (`2,927,068 B` / `2.79 MiB` in `v3.5.0`, `734` functions, `107,869` SIMD128 instructions, `8` `i32.clz` instructions, `75` `f32.copysign` instructions, `101` exports, `0` imports, `0` `memory.grow` ops, `0` `call_indirect` ops, `0` call cycles, and `13,536 B` verified max call-graph stack depth below the `16,384 B` shadow stack reserve). The same Rust source compiles natively with zero external dependencies across ARM NEON (`src/simd/neon.rs`), x86-64 SSE2/SSSE3/SSE4.1 (`src/simd/sse.rs`), and the portable scalar reference (`src/simd/scalar.rs`).
+All compute state lives in one static aligned struct (`Arena` in [src/lib.rs](../src/lib.rs)), compiled to `wasm32-unknown-unknown` with `+simd128` (`2,928,884 B` / `2.79 MiB` in `v3.5.1`, `734` functions, `107,860` SIMD128 instructions, `8` `i32.clz` instructions, `75` `f32.copysign` instructions, `101` exports, `0` imports, `0` `memory.grow` ops, `0` `call_indirect` ops, `0` call cycles, and `13,552 B` verified max call-graph stack depth below the `16,384 B` shadow stack reserve). The same Rust source compiles natively with zero external dependencies across ARM NEON (`src/simd/neon.rs`), x86-64 SSE2/SSSE3/SSE4.1 (`src/simd/sse.rs`), and the portable scalar reference (`src/simd/scalar.rs`).
 
 ```mermaid
 flowchart TB

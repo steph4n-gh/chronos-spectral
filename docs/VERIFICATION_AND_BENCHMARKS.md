@@ -14,7 +14,7 @@ Ensure Rust (`wasm32-unknown-unknown`), Node.js (`v22+`), and `python3` are inst
 
 Runs thirteen sequential offline stages:
 1. Release compile of `chronos_spectral.wasm` (`opt-level = 3`, fat LTO, `codegen-units = 1`, `panic = "abort"`, `+simd128`) plus source hygiene check (`6` `unsafe` tokens in `src/continuum_physics.rs`, `0` `MaybeUninit` across `src/*.rs`).
-2. `wasm-objdump` binary audit (`101` exports, `0` host imports, fixed `initial=448 max=448` linear memory, `0` `memory.grow` opcodes, `0` `call_indirect`, `0` call cycles, `0` allocator symbols, `.rodata` end locked at `88,000 B`, `13,536 B` max call-graph shadow stack below `16,384 B`, `107,869` SIMD128 ops, `8` `i32.clz` ops, `75` `f32.copysign` ops).
+2. `wasm-objdump` binary audit (`101` exports, `0` host imports, fixed `initial=448 max=448` linear memory, `0` `memory.grow` opcodes, `0` `call_indirect`, `0` call cycles, `0` allocator symbols, `.rodata` end locked at `88,000 B`, `13,552 B` max call-graph shadow stack below `16,384 B`, `107,860` SIMD128 ops, `8` `i32.clz` ops, `75` `f32.copysign` ops).
 3. Mathematical counterexample gates (`Gates A-P`, including `N1` and `N2`).
 4. `5x2` interleaved `320x180` SD vs `640x360` HD Blind Pixel Pillar benchmark.
 5. `Gate Q` high-density `1,000+` target swarm and `64x36` continuum physics suite (`scripts/benchmark_1000.mjs --gate`, `21/21` checks).
@@ -108,7 +108,7 @@ For slower shared cloud virtual machines, set `CHRONOS_CI_BUDGET_SCALE=3.5` (mat
 
 ## Static binary and safety invariants
 
-Measured directly on `web/chronos_spectral.wasm` (`2,927,068 B` / `2.79 MiB`, sha256 `8621e9122b4157d63969ba9be516f896b4b8a1fcc19be8a0ef2a9776bbd4a61f`, v3.5.0):
+Measured directly on `web/chronos_spectral.wasm` (`2,928,884 B` / `2.79 MiB`, sha256 `9d8b84e81dce5275fe57d1170b152460490563b81172ebb2748691b90c6dc8d9`, v3.5.1):
 
 | Property | Measured value | Gate threshold |
 | :--- | :--- | :--- |
@@ -117,8 +117,8 @@ Measured directly on `web/chronos_spectral.wasm` (`2,927,068 B` / `2.79 MiB`, sh
 | Arena size | `29,080,704 B` on `wasm32` (`29,086,992 B` on native `aarch64`) | `<= 29,100,000 B` (`Gate P1` bound) |
 | Static `.rodata` end | `88,000 B` | Exactly `88,000 B` (`build.sh`): `ARENA` is the only `.bss` symbol and starts there, so every region getter keeps its ABI-v2 address. `RODATA_PAD_BYTES` in [src/lib.rs](../src/lib.rs) absorbs kernel changes, and `build.sh` prints the adjustment if it drifts |
 | Static data end (`dualStaticEnd`) | `29,168,704 B` | `<= 29,294,592 B` (`>= 64 KiB` top reserve) |
-| Max DFS shadow stack | `13,536 B` (`734` analyzed funcs, `0` call cycles, `0` `call_indirect`) | `<= 14,336 B` soft bound, `<= 16,384 B` hardware bound |
-| Emitted vector / bitwise ops | `107,869` SIMD128 ops, `8` `i32.clz` ops, `75` `f32.copysign` ops | Non-zero SIMD128, hardware CLZ, and copysign |
+| Max DFS shadow stack | `13,552 B` (`734` analyzed funcs, `0` call cycles, `0` `call_indirect`) | `<= 14,336 B` soft bound, `<= 16,384 B` hardware bound |
+| Emitted vector / bitwise ops | `107,860` SIMD128 ops, `8` `i32.clz` ops, `75` `f32.copysign` ops | Non-zero SIMD128, hardware CLZ, and copysign |
 | Source memory hygiene | `0` `MaybeUninit` blocks across `src/*.rs`; exactly `6` `unsafe` tokens in [src/continuum_physics.rs](../src/continuum_physics.rs) (one SIMD128 `k`-NN scan) | Enforced by the `build.sh` source hygiene gate |
 
 ## Mathematical counterexample gates (`Gates A-P`)
@@ -166,7 +166,7 @@ Interleaved `5x` alternating runs (`320x180` SD and `640x360` HD) on the pixel-i
 | `harmonic_metronome_phase.mp4` (`30 fps`) | `96 BPM` (`0.80 Hz`) periodic arm | `87.3%` / `13.36 px` / `3` | `82.1%` / `17.85 px` / `2` | `151f` `0.82 Hz` lock (`SD 0.79 Hz`), `88f` pivot |
 | `carom_billiards_impulses.mp4` (`30 fps`) | Multi-cushion elastic impacts | `85.3%` / `9.76 px` / `2` | `93.3%` / `19.75 px` / `1` | `9` percussive strike triggers, `101` impact-regime frames (`0` false Hz) |
 
-These are the `Display+Coast` values the two `--gate` commands print for the committed `v3.5.0` binary (re-measured 2026-12-23). Earlier revisions of this table and of the README carried values from 2026-11-15 that no later binary reproduced; [External Baselines](./EXTERNAL_BASELINES.md#differences-from-the-published-numbers) records the differences. The reference labels in `scripts/gt_mp4_reference.json` are machine-generated and incomplete ([External Baselines, "Ground truth"](./EXTERNAL_BASELINES.md#ground-truth)), so precision on these clips (`24.4%` to `69.9%` at HD) is a lower bound and recall should not be read alone.
+These are the `Display+Coast` values the two `--gate` commands print for the `v3.5.0` binary (re-measured 2026-12-23); the `v3.5.1` binary prints the same values. Earlier revisions of this table and of the README carried values from 2026-11-15 that no later binary reproduced; [External Baselines](./EXTERNAL_BASELINES.md#differences-from-the-published-numbers) records the differences. The reference labels in `scripts/gt_mp4_reference.json` are machine-generated and incomplete ([External Baselines, "Ground truth"](./EXTERNAL_BASELINES.md#ground-truth)), so precision on these clips (`24.4%` to `69.9%` at HD) is a lower bound and recall should not be read alone.
 
 ### Eight extended HD real-camera showcases (`--extended --hd --gate`)
 
@@ -308,6 +308,8 @@ There are `60` regions in `v3.5.0`: `ring_slot[0..12)` (the 12 RGBA ring slots, 
 
 ### Canonical set (measured)
 
+Re-recorded for v3.5.1 as `canon-v350`, from the v3.5.0 wasm (sha256 `8621e912...`, format 1.1): `15` scenarios, `43` traces, 2.66 GB. The eleven scenarios of the table below, plus `depth` (1 trace, 81 calls), `wind` (5, 100), `elasto` (1, 700) and `dense_audit` (7, 181). In all 60,038 calls, 45,134 of them digest-checked, and 3,511,689 host writes. One more session, `ex_scan` (1 trace, 810 calls, 43.6 MB), is kept beside it: a portrait camera (orientation 0, both scan directions) through the band-displacement scan along `ex`. The canonical `rs_vibrometry` session reaches that branch too, but for only 241 band evaluations at `320x180`. `ex_scan` comes from a one-off script that is not in the repository.
+
 Re-recorded on v3.1.1 as `canon-v13` (sha256 `c62846a7...`, 3 min on the same machine): every scenario and every instance has exactly the same call count, host-write count, digest-checked call count and file size as `canon-v12` below (29 traces, 58,838 calls, 3,461,034 host writes, 2,541,506,704 bytes), as expected of a release that changes no output. Replaying all 29 against the v3.1.1 wasm gives 0 mismatches. The table and notes below are of the v3.1.0 recording (`canon-v12`).
 
 `record_canonical_traces.mjs` with default caps: 11 scenarios, 29 traces, 2.54 GB, recorded in 3 min 51 s on Apple Silicon (v3.1.0 wasm, format 1.1). Replaying all 29 against the wasm takes about 40 s with 0 mismatches, also with `--portable` (no `UNMAPPED` record). Compared with the v3.0.0 recording, every scenario has identical call and host-write counts except `bos` (+1 call) and `ingest_roi` (+3 calls): the test-hook calls that replace the raw-address writes (see below).
@@ -341,6 +343,10 @@ v3.1.1 changes kernel code for speed only (see [Native vs wasm kernel timing](#n
 - **Region addresses.** `ARENA` is the wasm's only `.bss` symbol and the linker places it directly after `.rodata`, so its address is `16,384 +` the size of `.rodata`. The first v3.1.1 kernel change removed 39 bounds checks, `.rodata` shrank by 624 bytes, and every pointer result of the replay differed from the recording. `RODATA_PAD` in [src/lib.rs](../src/lib.rs) (a `#[used]`, wasm-only byte array) now keeps `.rodata` at exactly 42,832 bytes, and `build.sh` fails unless it ends at `59,216` and prints the `RODATA_PAD_BYTES` value that restores it. All 36 region getters return their v3.0.0 addresses.
 - **Memory layout.** v3.1.1 adds one `Arena` field, `bos_ref_cache` (`bos::BosRefCache`, 655,376 B), after every existing field (`Arena` is `repr(C)`), so no region moves. `size_of::<Arena>()` grows from 22,644,848 to 23,300,224 B (native: 22,651,136 to 23,306,512) and the static data end from 22,704,064 to 23,359,440 B, inside the 24,117,248 and 24,248,320 B bounds and the 448 pages. Those sizes appear only in the [platform words](#platform-word-allowlist), which are masked. `BosCtrl` turns one reserved word into `ref_gen` and stays 128 bytes.
 - **Frame-wrap fix.** Two comparisons in [src/physics_id.rs](../src/physics_id.rs), `f_c < last_discont_frame + 5` and `birth_frame + 2 < f_c`, overflowed `u32` within five (two) frames of `u32::MAX`; they are now made in `u64`. The first is reachable at `frame_idx == u32::MAX` from the pair scan, but the event it guards is invalid either way, and the second is not reachable from the exports (its caller requires four post-impact samples of the born track first). So no session can change; the regression tests are `pair_candidate_after_discontinuity_near_u32_max` and `stationary_birth_partner_born_near_u32_max` in `physics_id::frame_wrap_tests`.
+
+### Sessions recorded on v3.5.0, replayed on v3.5.1
+
+v3.5.1 changes kernel code for speed only (see [What changed in v3.5.1](#what-changed-in-v351-measured-one-change-at-a-time)), so `canon-v350` and `ex_scan` must replay on it unchanged. `node scripts/trace_replay.mjs --allow-wasm-mismatch` on the v3.5.1 wasm (sha256 `9d8b84e8...`): 44 traces, 60,848 calls, 45,742 digest-checked calls, 2,561,552 region digests, **0 mismatches**, pointer results included. No `Arena` field, export or region address changes, and `.rodata` still ends at `88,000`. Every commit was checked the same way before it landed, on the wasm, NEON, `simd-force-scalar` and SSE (under Rosetta 2); the first two commits ran the 43 canonical traces only.
 
 ### Format
 
@@ -454,6 +460,8 @@ Exactly four 32-bit words are exempt from the comparison. Each describes the bui
 That is `16` bytes exempt per digest-checked call out of `14,669,104` bytes hashed (`0.000109%`): `4` of `6,272` bytes of `telemetry`, `8` of `768` of `wave1_telemetry`, `4` of `256` of `wave2_telemetry`, and none of the other digested regions. No other word differs anywhere across all `8` Gate N scenarios or the canonical trace set.
 
 ### Native parity results (measured)
+
+**v3.5.1.** `canon-v350` and `ex_scan` (recorded from the v3.5.0 wasm) replay in full (`--require-full`) on the v3.5.1 native build: 44 traces, 60,848 calls, 45,742 digest-checked calls, 2,561,552 region digests, **0 mismatches** on each of three backends: NEON (`release` profile), the scalar reference (`checked` profile, `simd-force-scalar`) and SSE (`release`, an `x86_64-apple-darwin` build under Rosetta 2).
 
 **v3.5.0.** Fresh Gate N parity recording on `v3.5.0` (`web/chronos_spectral.wasm` sha256 `8621e912...`) across all `8` scenarios (`hero_sd`, `hodge`, `conservation`, `swarm`, `depth`, `wind`, `elasto`, `dense_audit`): `19` traces (`140.0 MB`), `3,674` calls, `150,248` region digests, **0 mismatches** on native Apple Silicon NEON (`checked` profile: overflow checks and debug assertions on, `1.8 s` replay), with single-byte host-write corruption detected at call `#97` (`ring_slot[9]`). CI runs the same Gate N suite on Linux x86-64 SSE, macOS arm64 NEON, and `simd-force-scalar` on both platforms.
 
@@ -599,7 +607,7 @@ Each digest-checked call hashes 12.7 MB of regions, which takes about 4 minutes 
 
 ## Native vs wasm kernel timing
 
-The native build exists to be faster than the wasm in V8 on every workload, so it is timed against the wasm on identical inputs: the canonical CSTRACE set (`canon-v12`, the 29 traces recorded on v3.1.0, see [Canonical set (measured)](#canonical-set-measured)), replayed call for call on both. The same harness times one kernel build against another (`--wasm-bin`), which is how every v3.1.1 change was measured. Parity is checked separately (the 29-trace replay with digests, [Native parity results](#native-parity-results-measured)); a timing run checks only return values.
+The native build exists to be faster than the wasm in V8 on every workload, so it is timed against the wasm on identical inputs: the canonical CSTRACE set (for the v3.1.1 results `canon-v12`, the 29 traces recorded on v3.1.0, see [Canonical set (measured)](#canonical-set-measured)), replayed call for call on both. The same harness times one kernel build against another (`--wasm-bin`), which is how every v3.1.1 and v3.5.1 change was measured. Parity is checked separately (the 29-trace replay with digests, [Native parity results](#native-parity-results-measured)); a timing run checks only return values.
 
 ### What is timed, and how the two sides are kept equal
 
@@ -655,6 +663,37 @@ node scripts/bench_native_vs_wasm.mjs --wasm-variant=wasm= --wasm-variant=wasm-t
 node scripts/bench_profile.mjs --bin=$R/profiling/chronos_replay --trace=<file.cstrace> --seconds=20 --wasm-passes=100
 node scripts/bench_profile.mjs --same-code $R/release/chronos_replay $R/profiling/chronos_replay
 ```
+
+### Results: v3.5.1 against v3.5.0, wasm in V8 and native NEON (measured)
+
+v3.5.0 (`web/chronos_spectral.wasm` sha256 `8621e912...` and its NEON `chronos_replay`) against v3.5.1 (sha256 `9d8b84e8...` and its NEON build), all four interleaved, on `canon-v350` and `ex_scan` ([Canonical set](#canonical-set-measured)). Apple M4 Pro (12 cores), macOS 27.3, Node 24.3.0 (V8 13.6.233.10-node.18), Rust 1.99.0.
+
+The machine was shared: load average 4.6 to 13, with a browser and a Time Machine backup running. So two ratios are given. The first is of the pooled median passes, with the range of the per-round ratios, as in the v3.1.1 table below. *Fastest passes* takes each kernel call's fastest pass on each side and sums them, which discards most interference because interference only ever adds time. A run in which either side's per-round medians spread by more than 15% was discarded for that backend and repeated; `hero_suite` therefore takes its wasm and NEON columns from two runs. Rounds and passes differ by workload because of those repeats, and the last `bos` and `ingest_roi` run was stopped by a time limit, so only its complete rounds count. Absolute times are not comparable with the v3.1.1 table (other traces, other Node version, other load).
+
+| Workload | Frames | Rounds x passes | wasm v3.5.0 ms/pass | wasm v3.5.1 ms/pass | wasm v3.5.1 / v3.5.0 (round range) | wasm, fastest passes | NEON v3.5.0 ms/pass | NEON v3.5.1 ms/pass | NEON v3.5.1 / v3.5.0 (round range) | NEON, fastest passes | NEON / wasm, v3.5.1 | spread wasm 3.5.0 / 3.5.1 / NEON 3.5.0 / 3.5.1 |
+| :--- | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: | :--- | ---: | ---: | :--- |
+| `hero_sd` | 232 | 5 x 15 | 23.90 | 22.92 | **0.959** (0.946-1.012) | 0.971 | 20.79 | 20.38 | **0.980** (0.973-0.994) | 0.978 | 0.889 | 2.4% / 4.9% / 4.0% / 2.6% |
+| `hero_hd` | 232 | 5 x 3 | 69.56 | 66.28 | **0.953** (0.945-0.964) | 0.955 | 61.46 | 59.83 | **0.973** (0.968-0.980) | 0.971 | 0.903 | 1.6% / 1.4% / 3.2% / 2.1% |
+| `hero_suite` | 8,430 | 5 x 5 | 1,696.1 | 1,646.9 | **0.971** (0.963-1.017) | 0.971 | 1,527.5 | 1,484.4 | **0.972** (0.939-1.041) | 0.980 | 0.901 | 1.0% / 5.1% / 8.9% / 7.7% |
+| `mp4_occlusion` | 255 | 5 x 3 | 40.50 | 39.73 | **0.981** (0.977-0.994) | 0.977 | 35.41 | 34.83 | **0.984** (0.971-1.043) | 0.978 | 0.877 | 0.5% / 2.0% / 2.9% / 7.1% |
+| `swarm_1200` | 138 | 5 x 3 | 218.1 | 216.5 | **0.993** (0.986-1.000) | 0.991 | 181.7 | 179.3 | **0.987** (0.946-0.995) | 0.988 | 0.828 | 1.6% / 1.0% / 5.4% / 2.2% |
+| `bos` | 772 | 4 x 2 | 9,784.6 | 9,384.2 | **0.959** (0.934-1.004) | 1.001 | 8,451.7 | 8,382.4 | **0.992** (0.977-1.028) | 0.984 | 0.893 | 11.1% / 7.2% / 5.0% / 6.6% |
+| `hodge` | 44 | 5 x 3 | 144.4 | 145.0 | **1.004** (0.993-1.021) | 1.003 | 134.3 | 135.8 | **1.011** (1.004-1.044) | 1.012 | 0.937 | 2.4% / 2.5% / 4.7% / 7.4% |
+| `rs_vibrometry` | 1,322 | 5 x 5 | 1,069.2 | 1,059.8 | **0.991** (0.987-1.094) | 0.985 | 945.5 | 936.5 | **0.991** (0.918-0.998) | 0.989 | 0.884 | 1.0% / 11.0% / 14.9% / 7.4% |
+| `ex_scan` | 200 | 5 x 3 | 287.7 | 279.0 | **0.970** (0.951-0.988) | 0.959 | 249.6 | 242.3 | **0.971** (0.877-0.982) | 0.978 | 0.868 | 6.5% / 10.4% / 13.4% / 1.5% |
+| `conservation` | 460 | 5 x 3 | 46.62 | 44.96 | **0.964** (0.959-0.974) | 0.968 | 41.16 | 40.05 | **0.973** (0.958-0.993) | 0.976 | 0.891 | 2.1% / 0.7% / 1.3% / 2.2% |
+| `covariance` | 518 | 5 x 6 | 271.7 | 261.7 | **0.963** (0.947-0.997) | 0.975 | 225.5 | 220.4 | **0.978** (0.965-1.001) | 0.982 | 0.842 | 2.8% / 2.9% / 2.3% / 1.5% |
+| `ingest_roi` | 1,336 | 3 x 2 | 21,683.3 | 21,928.6 | **1.011** (0.979-1.040) | 0.998 | 18,582.5 | 18,597.1 | **1.001** (1.001-1.086) | 0.999 | 0.848 | 3.4% / 4.2% / 2.3% / 10.4% |
+| `depth` | 25 | 5 x 3 | 144.8 | 144.6 | **0.999** (0.993-1.017) | 0.996 | 126.0 | 125.6 | **0.997** (0.989-1.057) | 0.993 | 0.869 | 0.9% / 2.5% / 1.2% / 7.4% |
+| `wind` | 0 | 5 x 3 | 102.4 | 102.8 | **1.004** (0.986-1.018) | 0.990 | 104.4 | 107.5 | **1.029** (0.944-1.052) | 1.017 | 1.046 | 4.8% / 5.6% / 12.5% / 6.5% |
+| `elasto` | 134 | 5 x 3 | 708.6 | 708.9 | **1.000** (0.917-1.037) | 0.996 | 614.2 | 609.4 | **0.992** (0.995-1.040) | 1.004 | 0.860 | 7.7% / 5.2% / 7.5% / 9.7% |
+| `dense_audit` | 28 | 5 x 6 | 139.9 | 136.3 | **0.974** (0.956-0.995) | 0.974 | 139.0 | 136.8 | **0.984** (0.964-1.003) | 0.985 | 1.003 | 3.4% / 4.0% / 2.4% / 2.4% |
+| geomean | | | | | 0.981 | 0.982 | | | 0.988 | 0.988 | 0.895 | |
+
+- **Sparse tracking gains the most.** `hero_hd` runs in 0.953 of its v3.5.0 time in V8 and 0.973 on NEON, in every round, and `hero_sd`, `hero_suite`, `conservation`, `covariance`, `mp4_occlusion` and `dense_audit` gain 2 to 4% in V8 and 2 to 3% on NEON. The portrait vibrometry session `ex_scan` gains 3 to 4% and 2 to 3%.
+- **`bos` and `ingest_roi` barely move.** The BOS change gains 3 to 4% on the first calls of those sessions, where most reference patches miss the cache (see [What changed in v3.5.1](#what-changed-in-v351-measured-one-change-at-a-time)). Over the full sessions, three runs of `bos` put the fastest passes at 0.982, 0.983 and 1.001 (wasm) and 0.997, 0.992 and 0.984 (NEON), so 0 to 2%; the wasm medians (0.979, 0.902, 0.959) are inflated by interference on the v3.5.0 side. Two runs of `ingest_roi` give fastest passes of 0.996 and 0.998 (wasm) and 0.995 and 0.999 (NEON): no measurable change.
+- **No workload is measurably slower.** `hodge` on NEON shows 1.011 in the table; a repeat over 9 rounds gave 1.006 (0.966-1.037), fastest passes 0.997. `wind` on NEON shows 1.029; 9 rounds x 12 passes gave 1.017 (0.918-1.103), fastest passes 0.998, and in the same run a byte-identical copy of the v3.5.0 binary measured 0.988 (0.906-1.024) against the original (spreads of that run reach 22%, so only its fastest passes and the size of its noise mean anything).
+- **NEON is not faster than wasm on two of the sessions added since v3.1.1.** NEON / wasm is 1.046 on `wind` and 1.003 on `dense_audit`. It was already so in v3.5.0 (1.020 and 0.994). On the other fourteen it is 0.828 to 0.937.
 
 ### Results: v3.1.1 against v3.1.0, wasm in V8 and native NEON (measured)
 
@@ -740,6 +779,31 @@ Tried and not landed:
 
 - **Branch-free masked sums in the Hodge PCG** (`project_zero_mean`, the `pap` dot products: inactive vertices add `+0.0`, exact because the sums start at `+0.0`; the running component sum in a register). 15 rounds x 5 passes on `hodge`: NEON 0.965 (0.889-0.979), wasm 0.993 (0.932-1.055). Inside the noise in V8, so dropped.
 - **Fusing `chronos_pre_tick`'s two frame passes.** Not attempted after analysis. The grid pass needs the pan estimate (from the pooled pyramid) and the ECA affine fit (a reduction over the whole `luma` plane) before its first pixel, so one pass would need speculative per-pixel work. And its cost is not the second read of the frame: per 16 pixels it issues about 157 vector ALU operations and 31 loads and stores, about 40 cycles at four vector operations per cycle, which predicts about 128 µs per HD frame against 137 µs measured (inferred from an operation count and the measured time, not from CPU counters).
+
+### What changed in v3.5.1 (measured one change at a time)
+
+Four commits, each worked from the ranked list below, measured against the commit before it (one warm-up pass and 2 or 3 measured passes per process, interleaved rounds) and landed only if a workload gained by more than the round-to-round range. These are short runs; the table above is the whole release on the full sessions. A comparison where any side's per-round medians spread by more than 15% was discarded and repeated. Ratios are new / old, with the range of the per-round ratios. `bos` (start) is the first 168 calls of the `bos` session, `ingest_roi` (start) the first 146 calls of its instance 1, and `rs_vibrometry` (start) a shortened copy of that session.
+
+| Change | What it does | Workload | wasm in V8 | NEON |
+| :--- | :--- | :--- | :--- | :--- |
+| BOS reference-patch miss | the projected gradients of a rebuilt patch are stored through a vector `f64 -> f32` narrowing (`f32x4_demote_f64x2_zero`, new in the SIMD layer and its conformance table), and the saturation mask is a constant when all 64 pixels are valid | `bos` (start) | 0.960 (0.901-0.994) | 0.966 (0.952-0.982) |
+| | | `ingest_roi` (start) | 0.967 (0.944-1.039) | 0.977 (0.935-0.996) |
+| | | `depth` | 1.002 (0.988-1.030) | 0.980 (0.973-1.008) |
+| | | `dense_audit` | 0.990 (0.941-1.078) | 0.998 (0.977-1.014) |
+| Tolerance pack | the grid loop narrows the four saturated differences first and compares once instead of four times | `hero_hd` | 0.973 (0.948-0.989) | 0.988 (0.965-1.015) |
+| | | `hero_sd` | 0.982 (0.963-0.998) | 0.991 (0.963-0.998) |
+| | | `swarm_1200` | 0.993 (0.963-1.018) | 0.998 (0.957-1.029) |
+| Row luma means | accumulated in the RGBA unpack pass at `320x180` and `640x360` instead of in a second read of the plane | `hero_hd` | 0.989 (0.976-1.000) | 0.987 (0.981-0.998) |
+| | | `hero_sd` | 0.995 (0.981-1.003) | 0.987 (0.976-0.987) |
+| Band displacement columns | the scan along `ex` (portrait cameras) sums four columns at a time, one lane per column | `ex_scan` | 0.965 (0.959-0.967) | 0.978 (0.968-0.980) |
+| | | `rs_vibrometry` (start) | 1.001 (0.983-1.039) | 0.999 (0.975-1.001) |
+
+Each keeps the bits of every output: the same IEEE operations on the same values in the same order, with each `f32x4` lane one row's or one column's own sum. The max shadow stack grows by 16 B (13,536 to 13,552), from the row-mean accumulators. `band_col_sums4` has a unit test against the scalar loop it replaced, and the tolerance pack one over every byte value in every position.
+
+Tried and not landed:
+
+- **32 pixels per exit test in the candidate scan** (#5). v3.5.0 already ORs 16. Two versions: one that recomputes the hit block gave `swarm_1200` NEON 1.015 (0.981-1.082), `hodge` 0.990 (0.956-1.036) wasm and 0.990 (0.943-1.034) NEON. One that keeps the masks (wasm / NEON) gave `swarm_1200` 1.002 (0.970-1.019) / 1.004 (0.971-1.029), `hero_sd` 1.004 (1.000-1.017) / 1.003 (0.962-1.014) and `covariance` 1.001 (0.893-1.036) / 1.026 (0.986-1.092). No gain outside the noise.
+- **Vector `f32 -> f64` loads on the reference-patch path** (the other half of #3): `bos` (start) 1.017 (1.011-1.029) wasm, 1.001 (0.980-1.011) NEON. LLVM already emits them from the scalar code.
 
 ### Proposals that change output (measured, not landed)
 
@@ -954,18 +1018,14 @@ Before and after (native only, 3 interleaved rounds x 3 passes):
 
 `chronos_pre_tick` alone is 9 to 10% faster on every tick workload (for example `hero_hd` 255.7 -> 231.1 µs median); no workload got slower.
 
-### Optimisation opportunities, ranked (after v3.1.1)
+### Optimisation opportunities, ranked (after v3.5.1)
 
-Shares are of v3.1.1 kernel time from the profiles above. "Exact" means the change can keep every result bit-identical to the wasm. Excluded by design and not ranked: threads (they would change the memory model and the zero-import design) and wider vectors, AVX or FMA (every backend must reproduce SIMD128 exactly). Done in v3.1.1: reference-patch reuse (was #3), the BOS patch sampling (part of #2: the builders turned out to be bound by their sequential `f64` sums, not by sampling), and three changes that were not on the list (LOO neighbour keys, vibrometry warm-up and band rows).
+Shares are of v3.1.1 kernel time from the profiles above, except where a row says v3.5.0. "Exact" means the change can keep every result bit-identical to the wasm. Excluded by design and not ranked: threads (they would change the memory model and the zero-import design) and wider vectors, AVX or FMA (every backend must reproduce SIMD128 exactly). Done in v3.1.1: reference-patch reuse (was #3), the BOS patch sampling (part of #2: the builders turned out to be bound by their sequential `f64` sums, not by sampling), and three changes that were not on the list (LOO neighbour keys, vibrometry warm-up and band rows). Already in v3.5.0: invalidating only the nodes a maintenance update touches (was #4) and 16-pixel exit tests in the candidate scan (part of #5). Done in v3.5.1: the vector narrowing on a reference-patch miss (what was left of #3), the row-luma means and the tolerance pack (was #6), and the scan along `ex` (was #8, which the canonical `rs_vibrometry` session does reach, contrary to what this table said). Ratios are in [What changed in v3.5.1](#what-changed-in-v351-measured-one-change-at-a-time). The remaining rows keep their numbers.
 
 | # | What | Where | Measured share (v3.1.1) | Expected gain | Exact? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Sequential `f64` sums in BOS and the LOO solver as partial sums** | `eval_cur_patch_8x8` (`sum_ti`, `bx`, `by`), dense-LK residual, reductions on a reference-patch miss | see the profiles above | measured on a prototype, see [Proposals that change output](#proposals-that-change-output-measured-not-landed) | **No**: a different summation order changes the last bits |
-| 2 | Pair two BOS nodes in `f64x2` lanes (each lane exactly one node's scalar sequence) | `extract_dense_lk` with `eval_cur_patch_8x8` | as #1 | Limited: each node's chain loop already keeps the FP pipes ~90% busy (11 FP ops per pixel against a 3-cycle add chain), so pairing mostly halves latency the pipes cannot fill; estimate 10% of `eval_cur_patch_8x8`, not measured | Yes, but needs the LK iterations of two nodes in lockstep |
-| 3 | BOS reference-patch hit path in `f64x2` (`ref_patch_restore`, two pixels per op) | `bos.rs` | the hit path is most of what is left of `build_ref_patch_node` | Needs `f64x2_promote_low_f32x4` and `f32x4_demote_f64x2_zero` in the SIMD layer (every backend, conformance table); estimate 3-5% of `bos` and `ingest_roi`, not measured | Yes |
-| 4 | Invalidate only the nodes a maintenance update touches | `update_mode2_reference` | `bos` only: ~100 of 635 dense-LK frames follow a maintenance update and miss the whole cache | Estimate ~2% of `bos`, not measured | Yes |
-| 5 | Fewer `v128_any_true` exits in the candidate scan: OR 16-32 pixels of hit masks before one test | `soa_tracks.rs` `extract_phase1a_raw` | swarm 16%, covariance 11%, hodge 9% (wasm) | Estimate under 5% of those, not measured | Yes (control flow only) |
-| 6 | Row-luma means inside the pooling pass; 8-op instead of 11-op tolerance pack in the grid loop | `rgba_to_planar_and_pool160_simd128`, `stat_fused_hd40_row` | `compute_row_luma_means_simd128` 3.4% of `hero_hd`; the pack ~2% of the grid loop | Estimate 2-3% and ~1% of `hero_hd` | Yes, keeping each row's four accumulators and their order. The full pass fusion: see "Tried and not landed" above |
+| 1 | **Sequential `f64` sums in BOS and the LOO solver as partial sums** | `eval_cur_patch_8x8` (`sum_ti`, `bx`, `by`), dense-LK residual, reductions on a reference-patch miss | see the profiles above | measured on a prototype, see [Proposals that change output](#proposals-that-change-output-measured-not-landed) | **No**: a different summation order changes the last bits. v3.5.0 already sums `eval_cur_patch_8x8` and `band_row_sums` in partial sums; the rest of the row is open |
+| 2 | Pair two BOS nodes in `f64x2` lanes (each lane exactly one node's scalar sequence) | `extract_dense_lk` with `eval_cur_patch_8x8` | `eval_cur_patch_8x8` 25.8% of `bos` (wasm, v3.5.0) | **None expected, not measured**: since v3.5.0 each node's paired partial sums already fill both `f64x2` lanes, so pairing nodes adds no lane parallelism | Yes, but needs the LK iterations of two nodes in lockstep |
+| 5 | Fewer `v128_any_true` exits in the candidate scan: 32 pixels per test instead of the 16 of v3.5.0 | `soa_tracks.rs` `extract_phase1a_raw` | 12.5% of `swarm_1200` (wasm, v3.5.0) | **Measured**: `swarm_1200` 1.002 wasm, 1.004 NEON (inside the noise); not landed | Yes (control flow only) |
 | 7 | Branch-free masked sums in the Hodge PCG | `hodge.rs` | `project_zero_mean` 23% of `hodge` (wasm) | **Measured**: NEON 0.965, wasm 0.993 (inside the noise); not landed | Yes |
-| 8 | The scan-along-`ex` branch of the band rows | `vibrometry.rs` | not reached by the canonical set | Same transformation as the landed one; needs a recorded session that uses it first | Yes |
 | 9 | Build flags: fat LTO, `codegen-units = 1`, `panic = "abort"`, `target-cpu=native` | `native/Cargo.toml` | | **None** (measured on v3.0.0, table above) | Yes |
