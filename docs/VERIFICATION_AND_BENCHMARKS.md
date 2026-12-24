@@ -784,7 +784,7 @@ Measured on v3.0.0 (the harness is unchanged since; the `--no-liftoff` check and
 
 **Parity of what was timed.** Every binary these numbers come from passes the 29-trace parity replay with digests on (26 pass, 3 portable prefix, 0 mismatches): the final NEON and scalar binaries, the five build-profile variants and the pre-change NEON build. The timing runs check every return value as well (0 mismatches in every round).
 
-**What is not measured.** x86-64 is not timed. On this machine the SSE backend runs under Rosetta 2, an emulator, so its timings would say nothing about x86 hardware. The SSE backend's parity under Rosetta is covered by the replay results, not by this section. Timing on x86-64 hardware is the job of the workflow below.
+**What is not measured here.** x86-64 is not timed on this machine, where the SSE backend runs under Rosetta 2, an emulator, so its timings would say nothing about x86 hardware. The SSE backend's parity under Rosetta is covered by the replay results, not by this section. Timing on x86-64 hardware is the job of the workflow below.
 
 ### x86-64 timing on hosted runners
 
@@ -792,7 +792,26 @@ Measured on v3.0.0 (the harness is unchanged since; the `--no-liftoff` check and
 
 A hosted runner is a shared virtual machine, and the CPU model can change from run to run. The SSE / wasm ratio and its round range are the useful output; absolute times are not comparable with the Apple M4 Pro tables above, and neither are two runs on different CPU models.
 
-**Results: pending the first CI run.** No x86-64 numbers have been measured yet.
+**Results (measured 2026-12-24, [run 51493204908](https://github.com/steph4n-gh/chronos-spectral/actions/runs/51493204908)).** `v3.5.0` kernel (wasm sha256 `8621e912...`) at commit `ff334bb`, on an `ubuntu-latest` runner with 4 vCPUs of an AMD EPYC 9V45, Node `v22.24.0` (V8 `12.4`), Rust `1.99.0`, `target-cpu` default (the SSE2/SSSE3/SSE4.1 flags of `.cargo/config.toml`). 3 interleaved rounds x 3 measured passes per side after 2 warm-up passes; the runner's load average was `1.1` to `1.2` during the last round. No return value differed.
+
+| Workload | Frames | wasm ms/pass | SSE ms/pass | SSE / wasm (round range) | spread wasm / SSE | wasm ms/frame | SSE ms/frame |
+| :--- | ---: | ---: | ---: | :--- | :--- | ---: | ---: |
+| `hero_sd` | 232 | 35.77 | 26.97 | **0.754** (0.734-0.761) | 7.9% / 4.9% | 0.154 | 0.116 |
+| `hero_hd` | 232 | 101.6 | 79.78 | **0.785** (0.770-0.785) | 5.7% / 3.7% | 0.438 | 0.344 |
+| `hero_suite` | 8,430 | 2,432.4 | 1,962.9 | **0.807** (0.788-0.817) | 2.0% / 1.7% | 0.289 | 0.233 |
+| `mp4_occlusion` | 255 | 61.41 | 46.17 | **0.752** (0.755-0.767) | 5.9% / 6.1% | 0.241 | 0.181 |
+| `swarm_1200` | 138 | 292.2 | 237.4 | **0.813** (0.794-0.810) | 4.7% / 2.7% | 2.117 | 1.720 |
+| `bos` | 772 | 16,914.5 | 12,953.1 | **0.766** (0.759-0.784) | 0.6% / 3.5% | 21.91 | 16.78 |
+| `hodge` | 44 | 194.9 | 191.1 | **0.981** (0.963-1.001) | 2.5% / 3.9% | 4.429 | 4.344 |
+| `rs_vibrometry` | 1,322 | 1,479.0 | 1,228.4 | **0.831** (0.818-0.839) | 1.8% / 0.8% | 1.119 | 0.929 |
+| `conservation` | 460 | 69.22 | 54.88 | **0.793** (0.780-0.824) | 4.4% / 1.4% | 0.150 | 0.119 |
+| `covariance` | 518 | 401.6 | 289.3 | **0.720** (0.713-0.728) | 1.2% / 1.8% | 0.775 | 0.558 |
+| `ingest_roi` | 1,336 | 32,954.8 | 27,324.8 | **0.829** (0.813-0.851) | 4.4% / 1.0% | 24.67 | 20.45 |
+| sum | | 54,937.4 | 44,394.8 | 0.808 (geomean 0.800) | | | |
+
+- **Native SSE is faster than the wasm in V8 on every workload on this runner**, by 17% to 28% on ten of the eleven; `hodge` is level (`0.981`, with `1.0` inside its round range).
+- **The SSE build gains more over wasm here than the NEON build does on the M4 Pro** (geomean `0.800` against `0.880` for v3.1.1 above). The two are different machines and different V8 versions, so this compares two ratios, not two CPUs.
+- **This is one run on one CPU model.** The ratio column is the result. The absolute times are those of a shared 4-vCPU virtual machine and should not be set beside the M4 Pro tables; where a ratio and its round range disagree in the last digit (`mp4_occlusion`, `swarm_1200`), the ratio is of the pooled medians and the range is of the per-round ratios.
 
 ### Native build configuration (measured on v3.0.0)
 
