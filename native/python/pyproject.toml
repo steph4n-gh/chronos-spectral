@@ -1,0 +1,40 @@
+# Metadata of the `chronos-audit` wheel. build_wheel.py (standard library only) is the build
+# backend: it compiles native/capi with cargo and packs the shared library next to the two modules.
+#   pip install ./native/python                                       (needs the Rust toolchain)
+#   python3 native/python/build_wheel.py --out target/wheels
+[build-system]
+requires = []
+build-backend = "build_wheel"
+backend-path = ["."]
+
+[project]
+name = "chronos-audit"
+dynamic = ["version"] # read from native/capi/Cargo.toml
+description = "Deterministic 8-axis physics integrity audit for video (zero ML weights), with ctypes bindings to the CHRONOS-SPECTRAL native engine"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"] # taken from the repository root
+keywords = ["computer-vision", "video", "physics", "tracking", "audit"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Rust",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = []
+
+[project.optional-dependencies]
+numpy = ["numpy"]
+parquet = ["pyarrow"]
+
+[project.scripts]
+chronos-audit = "chronos_audit:main"
+
+[project.urls]
+Repository = "https://github.com/steph4n-gh/chronos-spectral"

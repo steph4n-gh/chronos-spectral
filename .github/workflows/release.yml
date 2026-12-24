@@ -1,0 +1,243 @@
+name: Release assets
+
+# Builds the prebuilt binaries of a tag and attaches them to its GitHub release
+# (docs/VERIFICATION_AND_BENCHMARKS.md, "Release assets"). Per platform: one archive (the `chronos`
+# CLI, the chronos_capi shared library, chronos.h, LICENSE, NOTICE) and one `chronos-audit` wheel,
+# plus SHA256SUMS over all of them.
+#
+#   release published   builds the release's tag and uploads to it
+#   workflow_dispatch   the same for an existing tag, for example a release older than this file
+#   pull_request        dry run: builds, checks and keeps everything as workflow artifacts; the
+#                       jobs that can write to a release are skipped
+#
+# Two checkouts: `source` is the code being released, `tooling` is this workflow's own ref. A tag
+# that predates scripts/package_release.py is therefore packaged by the newer script.
+#
+# No RUSTFLAGS here either: see ci.yml.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and attach assets to, for example v3.5.0"
+        required: true
+        type: string
+      replace:
+        description: "Overwrite assets of the same name already attached to the release"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/package_release.py"
+      - "native/python/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # Empty on pull requests.
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: quay.io/pypa/manylinux_2_28_x86_64:2026.12.19-1
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: quay.io/pypa/manylinux_2_28_aarch64:2026.12.19-1
+          - platform: macos-arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          # Cross-compiled on Apple Silicon (no dependencies, same SDK) and smoke-tested under Rosetta 2.
+          - platform: macos-x86_64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            launch: arch -x86_64
+          - platform: windows-x86_64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      TARGET: ${{ matrix.target }}
+
+    steps:
+      - name: Keep LF line endings (tags without .gitattributes would get CRLF on Windows)
+        run: git config --global core.autocrlf false
+
+      - name: Check out the sources to release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG != '' && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
+          path: source
+          persist-credentials: false
+
+      - name: Check out the packaging tools
+        uses: actions/checkout@v4
+        with:
+          path: tooling
+          persist-credentials: false
+
+      - name: Install the Rust toolchain pinned in the sources' rust-toolchain.toml
+        working-directory: source
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          PINNED="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$PINNED" --profile minimal --target "$TARGET" --no-self-update
+          rustc -vV
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Linked on a current Ubuntu, the CLI would need glibc 2.39. The container has no network and
+      # uses the host's pinned toolchain; only the linker and glibc come from the image.
+      - name: Build and package (Linux, against glibc 2.28)
+        if: runner.os == 'Linux'
+        env:
+          MANYLINUX: ${{ matrix.manylinux }}
+        run: |
+          mkdir -p dist
+          SYSROOT="$(cd source && rustc --print sysroot)"
+          docker pull --quiet "$MANYLINUX"
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD:/work" -v "$SYSROOT:/rust:ro" -w /work \
+            -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e TARGET -e RELEASE_TAG -e CARGO_INCREMENTAL \
+            "$MANYLINUX" bash -c '
+              export PATH="/opt/python/cp312-cp312/bin:/rust/bin:$PATH"
+              python tooling/scripts/package_release.py build --source-root source --tag "$RELEASE_TAG" \
+                --target "$TARGET" --max-glibc 2.28 --out dist'
+
+      - name: Build and package (macOS, Windows)
+        if: runner.os != 'Linux'
+        run: |
+          python tooling/scripts/package_release.py build --source-root source --tag "$RELEASE_TAG" \
+            --target "$TARGET" --out dist
+
+      - name: Prepare an x86_64 Python under Rosetta 2
+        if: matrix.launch != ''
+        run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
+
+      - name: Set up an x86_64 Python for the smoke test
+        if: matrix.launch != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Smoke test (run the CLI, load the library, install the wheel and audit frames)
+        run: ${{ matrix.launch }} python tooling/scripts/package_release.py smoke --target "$TARGET" --out dist
+
+      - name: Upload the platform's assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  checksums:
+    name: Collect assets and write SHA256SUMS
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download every platform's assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: assets-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Require five archives and five wheels, then write SHA256SUMS
+        working-directory: release-assets
+        run: |
+          test "$(find . -name 'chronos-spectral-v*' | wc -l)" -eq 5
+          test "$(find . -name 'chronos_audit-*.whl' | wc -l)" -eq 5
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum --check SHA256SUMS
+          { echo '### Release assets'; echo '```'; ls -l; echo; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the complete set
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/*
+          if-no-files-found: error
+
+  # The only job that can write to the repository. It checks nothing out and runs no project code.
+  publish:
+    name: Attach assets to the GitHub release
+    if: github.event_name != 'pull_request'
+    needs: checksums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the complete set
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+
+      - name: Upload to the release (fails if an asset exists, unless `replace` is set)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          if [ "$REPLACE" = true ]; then set -- --clobber; fi
+          gh release upload "$RELEASE_TAG" release-assets/* "$@"
+
+  # OFF BY DEFAULT, NEEDS OWNER SETUP. Before setting the repository variable PYPI_PUBLISH to
+  # "true": on pypi.org add a (pending) trusted publisher for the project `chronos-audit` with this
+  # repository, workflow `release.yml` and environment `pypi`, and create that environment in the
+  # repository settings. No API token is involved. Published versions cannot be replaced.
+  pypi:
+    name: Publish wheels to PyPI (opt-in)
+    if: github.event_name != 'pull_request' && vars.PYPI_PUBLISH == 'true'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the complete set
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+
+      - name: Keep the wheels only
+        run: mkdir dist && mv release-assets/*.whl dist/
+
+      - name: Publish with trusted publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
