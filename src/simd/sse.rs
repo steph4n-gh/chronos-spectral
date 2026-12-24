@@ -637,6 +637,12 @@ pub fn f64x2_sqrt(a: v128) -> v128 {
     unsafe { from_pd(_mm_sqrt_pd(pd(a))) }
 }
 
+/// `cvtpd2ps`: rounds to nearest, ties to even (default MXCSR), and clears the upper half.
+#[inline(always)]
+pub fn f32x4_demote_f64x2_zero(a: v128) -> v128 {
+    unsafe { from_ps(_mm_cvtpd_ps(pd(a))) }
+}
+
 // ---------------------------------------------------------------------------------------------
 // i8x16 / u8x16.
 // ---------------------------------------------------------------------------------------------

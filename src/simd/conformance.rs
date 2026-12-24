@@ -370,6 +370,7 @@ macro_rules! op_table {
             v2!(f64x2_sub, F64, F64),
             v2!(f64x2_mul, F64, F64),
             v1!(f64x2_sqrt, F64, F64),
+            v1!(f32x4_demote_f64x2_zero, F64, F32),
             // ---- i8x16 / u8x16 ----
             v2!(i8x16_add, B8, Exact),
             v2!(i8x16_sub, B8, Exact),
@@ -762,6 +763,19 @@ const POOL_F64: &[u64] = &[
     0x3FB9_9999_9999_999A,
     0x7E37_E43C_8800_759C,
     0x01A5_6E1F_C2F8_F359, // 0.1, 1e300, 1e-300
+    // Rounding to `f32`: ties at 1 + 2^-24 (to even, down) and 1 + 3 * 2^-24 (to even, up).
+    0x3FF0_0000_1000_0000,
+    0x3FF0_0000_3000_0000,
+    0xBFF0_0000_1000_0001, // just past a tie
+    // `f32::MAX`, the largest value that rounds to it, and the smallest that overflows to inf.
+    0x47EF_FFFF_E000_0000,
+    0x47EF_FFFF_EFFF_FFFF,
+    0x47EF_FFFF_F000_0000,
+    // `f32` subnormals: 2^-149, the tie at 2^-150 (to zero), just past it, and 2^-126 - 2^-151.
+    0x36A0_0000_0000_0000,
+    0x3690_0000_0000_0000,
+    0xB690_0000_0000_0001,
+    0x380F_FFFF_F000_0000,
 ];
 
 /// Shift counts: in range, exactly the lane widths, beyond them, and huge values (wasm takes
