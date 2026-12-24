@@ -160,11 +160,13 @@ Interleaved `5x` alternating runs (`320x180` SD and `640x360` HD) on the pixel-i
 
 | Sample clip | Proven target behavior | SD Recall / RMSE / Swaps | HD Recall / RMSE / Swaps | Verified physics & negative invariants |
 | :--- | :--- | :--- | :--- | :--- |
-| `juggling_ballistic.mp4` (`25 fps`) | Ballistic parabolas + hand tosses | `75.9%` / `9.30 px` / `3` | `77.6%` / `15.18 px` / `0` | `6`-arc Auto-`g` (`1.7%` SD/HD `2x` err), `0` false Hz |
-| `roundabout_occlusion.mp4` (`24 fps`) | Overhead highway gantry occlusion | `94.0%` / `9.99 px` / `3` | `93.0%` / `18.22 px` / `4` | `9f` Hermite bridges, `0` false pivots, `0` false Hz |
-| `galileo_pendulum_peg.mp4` (`30 fps`) | Interrupted pendulum + peg impact | `100.0%` / `7.81 px` / `0` | `100.0%` / `3.20 px` / `0` | `61f` Kasa/Taubin virtual pivot (`0` IDSW) |
-| `harmonic_metronome_phase.mp4` (`30 fps`) | `96 BPM` (`0.80 Hz`) periodic arm | `89.0%` / `14.05 px` / `0` | `96.0%` / `24.64 px` / `0` | `108f` `0.82 Hz` lock (`SD 0.80 Hz`), `110f` pivot |
-| `carom_billiards_impulses.mp4` (`30 fps`) | Multi-cushion elastic impacts | `92.6%` / `9.54 px` / `2` | `93.3%` / `19.80 px` / `2` | `30` L1 strikes, `117.3 deg` scatter (`0` false Hz) |
+| `juggling_ballistic.mp4` (`25 fps`) | Ballistic parabolas + hand tosses | `70.7%` / `7.14 px` / `1` | `70.7%` / `13.71 px` / `1` | `7`-arc Auto-`g` (`8.2%` SD/HD `2x` err), `0` false Hz |
+| `roundabout_occlusion.mp4` (`24 fps`) | Overhead highway gantry occlusion | `93.7%` / `10.38 px` / `4` | `92.3%` / `21.83 px` / `8` | `15f` Hermite bridges, `0` false pivots, `0` false Hz |
+| `galileo_pendulum_peg.mp4` (`30 fps`) | Interrupted pendulum + peg impact | `100.0%` / `10.79 px` / `0` | `100.0%` / `3.32 px` / `0` | `169f` Kasa/Taubin virtual pivot (`0` IDSW) |
+| `harmonic_metronome_phase.mp4` (`30 fps`) | `96 BPM` (`0.80 Hz`) periodic arm | `87.3%` / `13.36 px` / `3` | `82.1%` / `17.85 px` / `2` | `151f` `0.82 Hz` lock (`SD 0.79 Hz`), `88f` pivot |
+| `carom_billiards_impulses.mp4` (`30 fps`) | Multi-cushion elastic impacts | `85.3%` / `9.76 px` / `2` | `93.3%` / `19.75 px` / `1` | `9` percussive strike triggers, `101` impact-regime frames (`0` false Hz) |
+
+These are the `Display+Coast` values the two `--gate` commands print for the committed `v3.5.0` binary (re-measured 2026-12-23). Earlier revisions of this table and of the README carried values from 2026-11-15 that no later binary reproduced; [External Baselines](./EXTERNAL_BASELINES.md#differences-from-the-published-numbers) records the differences. The reference labels in `scripts/gt_mp4_reference.json` are machine-generated and incomplete ([External Baselines, "Ground truth"](./EXTERNAL_BASELINES.md#ground-truth)), so precision on these clips (`24.4%` to `69.9%` at HD) is a lower bound and recall should not be read alone.
 
 ### Eight extended HD real-camera showcases (`--extended --hd --gate`)
 
@@ -518,13 +520,34 @@ The swarm scenario is there because it is the one that catches a subtle scalar-b
 | `verify-wasm-simd128-and-e2e` | `ubuntu-latest` (x86_64) | `./build.sh --e2e` with `CHRONOS_VERIFY_COMMITTED_WASM=1` | The full pipeline against the committed Wasm; Gates S and N natively on the SSE backend. |
 | `native-macos-arm64` | `macos-latest` (Apple Silicon; the job fails if `uname -m` is not `arm64`) | `./build.sh --native-check` with `CHRONOS_VERIFY_COMMITTED_WASM=1`, then the scalar commands under [Native backends only](#native-backends-only---native-check) | NEON on real hardware: conformance against the scalar reference, C ABI v4 + Python `chronos-audit` SDK (`Gate I10n`), whole-kernel parity with the Wasm (`hodge`, `conservation`, `swarm`, `depth`, `wind`, `dense_audit`), and `Gate UI`. The scalar reference at kernel level on aarch64. The Wasm builds byte-identically on macOS too. |
 | `native-scalar-linux-x86_64` | `ubuntu-latest` | Both native test suites and Gate N with `simd-force-scalar`, all eight scenarios | The scalar reference at kernel level on x86_64, real-MP4 tracking and elastography included. |
+| `native-windows-x86_64` | `windows-latest` (MSVC; the job fails on any other Rust host) | Both native test suites with `-D warnings`, Gate S, Gate N on the six scenarios that need no `ffmpeg` (`hodge`, `conservation`, `swarm`, `depth`, `wind`, `dense_audit`), then `chronos_capi.dll` and the Python suites against it | The SSE backend as MSVC links it: conformance against the scalar reference and whole-kernel parity with the Wasm. The C ABI and Python bindings load on Windows. Real-MP4 input on SSE is covered by the Linux jobs. |
 | `miri-scalar` ([miri.yml](../.github/workflows/miri.yml)) | `ubuntu-latest` | 6-shard `cargo miri test` matrix (`simd-layer`, `kernel-ticks`, `depth-abi`, `wind-tunnel`, `elastography`, `audit`) | No undefined behaviour Miri can detect under Stacked Borrows in those six suites. Separate non-blocking workflow (`continue-on-error: true`). |
 
 A scalar backend that diverges fails both scalar jobs. The conformance suite compares it with NEON or SSE and with `std` math, and Gate N compares the whole kernel with the Wasm call by call. Measured with a deliberately broken scalar `f32x4_nearest` (ties away from zero) and `simd-force-scalar` on aarch64, the scalar step fails three ways. `cargo test` fails `neon_backend_matches_scalar_reference` and `floor_and_nearest_match_std` (on x86_64, `sse_backend_matches_scalar_reference` takes the place of the NEON test). Gate N fails at swarm call `#148` (`chronos_post_tick`, 4 of 45 region digests differ), while Hodge and conservation still pass.
 
-**Caching.** The kernel has no dependencies, so the only thing a native job builds is the crate itself, and Cargo decides its freshness by file mtimes. A checkout makes every source newer than any cached artifact, so a cache restored on a partial key would be rebuilt anyway. Worse, moving the mtimes back after such a restore could make stale artifacts look fresh. The native jobs therefore cache `target/` and `native/target/` under a key that hashes the toolchain file, both lock files, both manifests, `.cargo/config.toml` and every Rust source (`src/**`, `native/replay/**`, `native/tests/**`), with no `restore-keys`. Only on an exact hit do they set every tracked file's mtime to 2000-01-01, so Cargo reuses artifacts built from byte-identical inputs. That covers re-runs and commits that touch only docs, scripts or `web/`, and skips Gate N's native build (about 40 s of its 43 s on Apple Silicon). The full-pipeline job keeps its original cache and always rebuilds the crate, as the deployment gate should.
+**Windows.** `.gitattributes` keeps every text file LF on checkout: the trace region table, the canonical recorder and the hygiene gates parse `src/*.rs`, `build.sh` and their own source with `\n` patterns. The scripts derive the repository root with `fileURLToPath` and pass the trace hook to `--import` as a `file:` URL, because a drive path such as `D:\...` is neither a URL path nor a module specifier. `build.sh` itself is not run on Windows; the job calls the gates directly.
+
+**Caching.** The kernel has no dependencies, so the only thing a native job builds is the crate itself, and Cargo decides its freshness by file mtimes. A checkout makes every source newer than any cached artifact, so a cache restored on a partial key would be rebuilt anyway. Worse, moving the mtimes back after such a restore could make stale artifacts look fresh. The native jobs therefore cache `target/` and `native/target/` under a key that hashes the toolchain file, both lock files, both manifests, `.cargo/config.toml` and every Rust source (`src/**`, `native/replay/**`, `native/tests/**`), with no `restore-keys`. Only on an exact hit do they set every tracked file's mtime to 2000-01-01, so Cargo reuses artifacts built from byte-identical inputs. That covers re-runs and commits that touch only docs, scripts or `web/`, and skips Gate N's native build (about 40 s of its 43 s on Apple Silicon). The full-pipeline job keeps its original cache and always rebuilds the crate, as the deployment gate should. The Windows job has no cache.
 
 **Pages.** [.github/workflows/pages.yml](../.github/workflows/pages.yml) runs on `workflow_run` completion of `CHRONOS-SPECTRAL CI` ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) and deploys only if `github.event.workflow_run.conclusion == 'success'` (for a push to `main` of a public repository). Because `ci.yml` contains only the blocking jobs, any failing blocking job prevents deployment, while the long-running non-blocking Miri shards in [.github/workflows/miri.yml](../.github/workflows/miri.yml) neither block nor delay Pages deployment. A cancelled or timed-out `ci.yml` run concludes `cancelled` or `failure` and does not deploy either.
+
+**x86-64 timing.** [.github/workflows/bench-x86_64.yml](../.github/workflows/bench-x86_64.yml) is a manual benchmark, not a gate (see [x86-64 timing on hosted runners](#x86-64-timing-on-hosted-runners)).
+
+### Release assets
+
+[.github/workflows/release.yml](../.github/workflows/release.yml) builds the prebuilt binaries of a tag with [scripts/package_release.py](../scripts/package_release.py) and attaches them to that tag's GitHub release. It runs when a release is published and by hand for an existing tag (`gh workflow run release.yml -f tag=v3.5.0`). On pull requests that touch the workflow, the packaging script or `native/python/` it is a dry run: everything is built and checked and kept as workflow artifacts, and the job that can write to a release is skipped.
+
+| Platform | Runner | Notes |
+| :--- | :--- | :--- |
+| `linux-x86_64`, `linux-arm64` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Linked in a `manylinux_2_28` container with the pinned toolchain; the build fails if a binary needs a glibc newer than `2.28`. Linked against Ubuntu 24.04, the CLI needs `2.39`, because Rust's process spawning refers to a symbol of that version. |
+| `macos-arm64`, `macos-x86_64` | `macos-latest` | Minimum macOS `11.0` and `10.12`. The x86_64 build is cross-compiled and smoke-tested under Rosetta 2. |
+| `windows-x86_64` | `windows-latest` | Static C runtime, so no Visual C++ redistributable is needed; the import library `chronos_capi.dll.lib` is in the archive too. |
+
+- **Per platform**: `chronos-spectral-v<version>-<platform>.tar.gz` (`.zip` on Windows) with the `chronos` CLI (`hires-720p`), the `chronos_capi` shared library (default features), `chronos.h`, `LICENSE` and `NOTICE`; and the wheel `chronos_audit-<version>-py3-none-<platform>.whl`. `SHA256SUMS` covers all ten files.
+- **Smoke test**: on every platform the packaged CLI tracks three raw frames at `640x360` and at `1280x720` and must report the `neon` or `sse` backend; the packaged library must report the version and the ABI of `chronos.h`; the wheel is installed with `pip --no-index` into a new environment, and the installed module must load its own bundled library and audit eight frames.
+- **Sources and tools**: the code comes from the tag, the packaging scripts from the workflow's own ref, so a tag older than the scripts can be packaged. The `v3.5.0` tag's `chronos_spectral.py` does not look for a bundled library; the wheel builder adds that four-line lookup to the packed copy and changes nothing else. `--tag` fails the build if the tag and the version in `native/capi/Cargo.toml` differ.
+- **Wheel**: [native/python/build_wheel.py](../native/python/build_wheel.py) uses the standard library only and is also the build backend of [native/python/pyproject.toml](../native/python/pyproject.toml), so `pip install ./native/python` works in a checkout with the Rust toolchain. The bindings use `ctypes`, so one wheel per platform serves Python 3.9 and later.
+- **Permissions**: only the upload job has `contents: write`, and it checks out nothing. Publishing the wheels to PyPI is a separate job that is off until the owner configures a trusted publisher (instructions in the workflow).
 
 ## Miri
 
@@ -761,7 +784,15 @@ Measured on v3.0.0 (the harness is unchanged since; the `--no-liftoff` check and
 
 **Parity of what was timed.** Every binary these numbers come from passes the 29-trace parity replay with digests on (26 pass, 3 portable prefix, 0 mismatches): the final NEON and scalar binaries, the five build-profile variants and the pre-change NEON build. The timing runs check every return value as well (0 mismatches in every round).
 
-**What is not measured.** x86-64 is not timed. On this machine the SSE backend runs under Rosetta 2, an emulator, so its timings would say nothing about x86 hardware. The SSE backend's parity under Rosetta is covered by the replay results, not by this section.
+**What is not measured.** x86-64 is not timed. On this machine the SSE backend runs under Rosetta 2, an emulator, so its timings would say nothing about x86 hardware. The SSE backend's parity under Rosetta is covered by the replay results, not by this section. Timing on x86-64 hardware is the job of the workflow below.
+
+### x86-64 timing on hosted runners
+
+[.github/workflows/bench-x86_64.yml](../.github/workflows/bench-x86_64.yml) runs `bench_native_vs_wasm.mjs` for the SSE backend on `ubuntu-latest` (`gh workflow run bench-x86_64.yml`, optionally with `-f rounds=`, `-f passes=` and `-f workloads=`). It records the 11 canonical workloads on the runner first, because traces are not committed, then times wasm and native interleaved, by default 3 rounds x 3 measured passes after 2 warm-up passes. It fails if the timed binary is not on the `sse` backend or if any return value differs. The job summary holds the CPU model and the result tables; the `bench-x86_64` artifact holds `lscpu`, the console output and every per-run JSON.
+
+A hosted runner is a shared virtual machine, and the CPU model can change from run to run. The SSE / wasm ratio and its round range are the useful output; absolute times are not comparable with the Apple M4 Pro tables above, and neither are two runs on different CPU models.
+
+**Results: pending the first CI run.** No x86-64 numbers have been measured yet.
 
 ### Native build configuration (measured on v3.0.0)
 

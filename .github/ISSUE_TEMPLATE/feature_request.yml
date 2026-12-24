@@ -1,0 +1,25 @@
+name: Feature or measurement request
+description: A new capability, an acquisition setup that should be supported, or a benchmark that should be added.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to measure or do?
+      description: Describe the footage and the quantity you want out of it, not only the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would solve it?
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Fit with the project's constraints
+      description: The kernel has zero dependencies, zero heap allocation, a fixed 448-page arena, and bit-identical backends. Note anything in your request that conflicts with those, if you know.
+  - type: textarea
+    id: footage
+    attributes:
+      label: Example footage or reference
+      description: A clip you have the right to share, or a paper or dataset that defines the expected result.

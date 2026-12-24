@@ -4,7 +4,18 @@
 [![CI](https://github.com/steph4n-gh/chronos-spectral/actions/workflows/ci.yml/badge.svg)](https://github.com/steph4n-gh/chronos-spectral/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 
-**[Launch Optical Physics Instrument ->](https://steph4n-gh.github.io/chronos-spectral/)** · **[Open Preset Bench (`?view=deck`) ->](https://steph4n-gh.github.io/chronos-spectral/?view=deck)** · **[Architecture & Math](./docs/ARCHITECTURE_AND_MATH.md)** · **[UI & Telemetry Guide](./docs/UI_TELEMETRY_GUIDE.md)** · **[Acquisition & Failure Modes](./docs/ACQUISITION_AND_FAILURE_MODES.md)** · **[Verification & Benchmarks](./docs/VERIFICATION_AND_BENCHMARKS.md)**
+**[Launch Optical Physics Instrument ->](https://steph4n-gh.github.io/chronos-spectral/)** · **[Open Preset Bench (`?view=deck`) ->](https://steph4n-gh.github.io/chronos-spectral/?view=deck)** · **[Architecture & Math](./docs/ARCHITECTURE_AND_MATH.md)** · **[UI & Telemetry Guide](./docs/UI_TELEMETRY_GUIDE.md)** · **[Acquisition & Failure Modes](./docs/ACQUISITION_AND_FAILURE_MODES.md)** · **[Verification & Benchmarks](./docs/VERIFICATION_AND_BENCHMARKS.md)** · **[External Baselines](./docs/EXTERNAL_BASELINES.md)**
+
+CHRONOS-SPECTRAL measures physics from ordinary video without a trained model. Give it a clip and it tracks whatever moves, fits equations of motion to the paths, maps flow, refraction and vibration fields, and checks whether what it sees obeys physical laws. It is one deterministic Rust kernel that runs in a browser tab or as a native library in under `3 MiB`, with no GPU, no model weights, and no video leaving your device.
+
+| If you want to | Start here |
+| :--- | :--- |
+| Try it without installing anything | Open the **[live instrument](https://steph4n-gh.github.io/chronos-spectral/)**, then drop in a video or load one of the `53` one-click recipes (`[P]`). |
+| Check whether a clip obeys physics, for example generated video | `pip install` the [prebuilt wheel](#install-prebuilt-binaries-no-rust-toolchain) and run `chronos-audit scan clip.mp4`. It scores the clip against `8` physical laws and prints one JSON record. |
+| Track or measure from your own code | Download the `chronos` CLI and C library from a [release](https://github.com/steph4n-gh/chronos-spectral/releases), or lift a single module from the [reusable modules table](#standalone-modules-and-native-sdk-worth-reusing). |
+| See how it compares with `YOLO` + `ByteTrack` and `OpenCV` | Read the measured **[External Baselines](./docs/EXTERNAL_BASELINES.md)**, including the scenes where those trackers win. |
+
+## What is inside
 
 CHRONOS-SPECTRAL turns raw video pixels into occlusion-bridged trajectories, symbolic differential equations, `64x36` continuum and Hodge flow decompositions, `256x128` Background-Oriented Schlieren (BOS) refraction fields, rolling-shutter vibrometry maps, zero-ML monocular and stereo depth estimates, pocket wind-tunnel lift and pressure fields, kHz optical elastography maps, and deterministic 8-axis physics integrity audits inside one zero-allocation kernel. It solves tracking, phase estimation, and physical system identification from classical signal processing and variational mechanics instead of trained neural networks.
 
@@ -43,21 +54,38 @@ The entire kernel compiles from one zero-dependency `#![no_std]` Rust codebase i
 
 *All four animations and the panel screenshots below are captured directly from headless Chromium running the `OffscreenCanvas` WebGL2/2D instrument (`node scripts/capture_docs_media.mjs`).*
 
-## Why this exists and what makes it unique
+## Why this exists and how it compares
 
-Most video perception stacks fall into two camps: neural detectors (`YOLO`/`SAM` paired with `ByteTrack`) that fail outside their training distribution and require gigabytes of VRAM, or classical causal filters (`OpenCV` optical flow + Kalman) that smooth away sharp impacts, lag during phase estimation, and swap IDs whenever identical objects cross behind clutter. CHRONOS-SPECTRAL occupies a third space: a deterministic visual physics instrument in `2.79 MiB` of portable WebAssembly and native SIMD Rust.
+Most video perception stacks fall into two camps. Neural detectors (`YOLO` paired with `ByteTrack`) track what they were trained to recognise and little else. Classical causal pipelines (`OpenCV` background subtraction or optical flow with a Kalman filter) are class-agnostic but stop at point tracks. CHRONOS-SPECTRAL is a third kind of tool: a deterministic visual physics instrument in `2.79 MiB` of portable WebAssembly and native SIMD Rust that tracks unknown targets, buffers a few frames of lookahead to bridge occlusions, and turns the tracks into equations, fields, and audits.
 
-| Capability | Neural Detector + Sort (`YOLO`/`SAM`) | Classical Causal (`OpenCV` + Kalman) | CHRONOS-SPECTRAL (`v3.5.0`) |
+Both baseline families were run on this project's own benchmark inputs and scored with its own metric code. The method, every table, and the limits of the comparison are in **[External Baselines](./docs/EXTERNAL_BASELINES.md)**. In summary, on an Apple M4 Pro with one CPU thread:
+
+| Measured | `YOLO26` + `ByteTrack` (COCO weights) | `OpenCV` classical | CHRONOS-SPECTRAL (`v3.5.0`) |
 | :--- | :--- | :--- | :--- |
-| Object taxonomy and training | Requires labeled classes and weights | Class-agnostic blobs | Zero ML, zero weights: arbitrary unknown targets on frame 1 |
-| Auto-exposure and camera motion | Vulnerable without domain augmentation | Thresholding breaks on exposure steps | 6/8-DoF Huber-IRLS ego-motion + orthogonal Rank-2 ECA (`36-64 dB` suppression) |
-| Crossing identical targets | Re-ID struggles on indistinguishable objects | Spatial proximity causes ID swaps | Shifted Lanczos Fiedler partitioning + `i32.clz` Haar-Morton `v2` affinity |
-| Opaque occlusions and sharp impacts | Interpolates offline; Kalman rounds corners | Causal drift; corners smear across hits | `12`-frame lookahead (`t - K`): backward re-tracking, bounded Hermite bridges, 2-pass IRL1 FISTA |
-| Dense `1,000-3,072` swarm association | Slow without server GPUs | `O(N^2)` distance checks bottle at `< 300` | `16`-bit Morton radix sort + `3x3` `u16` CSR (`21.94x` speedup) + `epsilon`-Auction (`< 1.9 ms` at `1,452` targets) |
-| Continuum, Schlieren, depth, fluid, and elastography | None | Separate offline libraries | `64x36` continuum/Hodge/RS-Welch/wind/depth, `256x128` BOS/stereo/acoustic-BOS, `8`-axis physics integrity audit SDK |
-| Runtime footprint | `50 MB - 4 GB` weights + CUDA/ONNX | Variable C++ heap and OS threads | `2.79 MiB` Wasm, `28.00 MiB` (`448`-page) fixed static arena, `0` imports, `0` heap allocs |
+| Unknown targets, no training | `0.0-0.1%` recall on the synthetic dot swarms and about one track per frame on the starling clip; `92-100%` recall on the pendulum bob and billiard balls (HD) | Class-agnostic | Class-agnostic, zero weights |
+| Five real clips, HD HOTA (juggling / roundabout / pendulum / metronome / billiards) | `YOLO26x`: `12.4 / 39.2 / 69.6 / 12.6 / 64.2`<br />`YOLO26n`: `10.6 / 37.4 / 100.0 / 12.3 / 50.5` | MOG2 + SORT: `12.1 / 21.7 / 25.9 / 2.7 / 24.9` | `33.6 / 30.1 / 81.8 / 26.9 / 53.9` |
+| `1,152-1,536` clean synthetic targets, HOTA | No detections | Otsu + SORT: `99.4-100.0%` | `98.6-100.0%`, with lower RMSE than Otsu + SORT on `3` of `4` scenes |
+| Median latency per `640x360` frame, real clips | `18-19 ms` (`n`) and `154-165 ms` (`x`); `8-10 ms` and `34-35 ms` on the Apple GPU | `0.34-5.4 ms` | `0.31-0.43 ms`, using `8` frames of lookahead |
+| Median latency per frame, dense synthetic scenes | `20-21 ms` (`n`) | Otsu + SORT: `4.6-9.1 ms` | `1.6-1.9 ms` |
+| Weights and runtime | `5.3-113 MiB` weights, PyTorch | OpenCV and Python | `2.79 MiB` Wasm, `28.00 MiB` fixed arena, `0` imports, `0` heap allocs |
+| Equations, continuum fields, Schlieren, depth, physics audit | None | None | Included in the latency above |
 
-Five architectural decisions produce these guarantees:
+What the measurements show:
+
+- **Where CHRONOS-SPECTRAL leads.** It has the lowest median latency on every scene except the starling clip, where Shi-Tomasi + Lucas-Kanade takes `1.68 ms` against `1.94 ms` while following about a third as many points. It has the best HOTA on the juggling and metronome clips at both resolutions, and fewer ID switches and lower RMSE than Otsu + SORT on the two dense swarm scenes (`Q1`, `Q2`).
+- **Where a baseline leads.** `YOLO26` + `ByteTrack` has the best HOTA on the pendulum and billiards clips at both resolutions and on the roundabout clip at HD. Otsu + SORT and `trackpy` beat the kernel on the modal-beam scene (`Q3`): `100.0%` recall and `0` ID switches against `98.9%` and `65`.
+- **The dense synthetic scenes are easy.** They are clean bright dots on a dark background, so a global threshold with a Kalman filter also reaches `99.4%` HOTA or better. They separate trackers by speed and sub-pixel error, not by whether `1,000+` targets can be tracked at all.
+- **The real-clip ground truth is weak.** It is machine-generated and incomplete, and a fixed grid of points that ignores the video scores `98.3-100.0%` recall against it. Read recall together with precision and HOTA.
+- **Not measured for any tracker:** identical targets crossing behind an opaque occluder, exposure steps, and camera motion. The mechanisms below address those cases and are checked by this project's own gates, not against external trackers.
+
+Mechanisms for the cases the comparison does not cover:
+
+- **Auto-exposure and camera motion:** 6/8-DoF Huber-IRLS ego-motion with orthogonal Rank-2 ECA clutter projection (`36-64 dB` suppression on the project's own scenes).
+- **Crossing identical targets:** shifted Lanczos Fiedler partitioning with `i32.clz` Haar-Morton `v2` affinity.
+- **Opaque occlusions and sharp impacts:** up to `12` frames of lookahead (`t - K`) for backward re-tracking, bounded Hermite bridges, and 2-pass IRL1 FISTA.
+- **Dense `1,000-3,072` swarm association:** `16`-bit Morton radix sort, `3x3` `u16` CSR pruning, and `epsilon`-Auction (`21.94x` faster than this project's own nearest-greedy reference, see [Gate Q](#high-density-swarm-and-continuum-performance-gate-q)).
+
+Five architectural decisions define the design:
 
 1. **Deliberate `12`-frame non-causal lookahead (`t - K`):** Holding `0..11` future frames (`0..183 ms` at `60 fps`) inside `Arena.rgba_ring` lets the tracker inspect pixels after an occlusion clears, walk backward through buffered frames to recover missed detections, pin gaps with tangent-bounded cubic Hermite splines (`src/fista.rs`), keep corners sharp during collisions or rocket ignition via 2-pass IRL1 Dual Projected-FISTA, and run a centered `15`-tap FIR Hilbert filter with zero group delay.
 2. **Pixels to physical laws and discrete exterior calculus:** Trajectories and dense micro-tracks feed weak-form STRidge/AICc symbolic ODE discovery (`src/physics_id.rs`), four-branch occluded collision conservation (`UNIQUE`, `AMBIGUOUS`, `VIOLATED`), `64x36` Eulerian vorticity and FTLE ridges (`src/continuum_physics.rs`), SSOR-PCG `64x36` Hodge `2`-complex decompositions (`src/hodge.rs`), DEC pocket wind-tunnel pressure/lift/viscosity inversion (`src/wind_tunnel.rs`), and kHz optical elastography with Poynting power flow (`src/elastography.rs`).
@@ -115,7 +143,25 @@ Run the complete verification pipeline (`--check`, Gate `I6` Chrome physical cap
 ./build.sh --e2e
 ```
 
-### Native CLI, C ABI v4, and Python `chronos-audit` SDK
+### Install prebuilt binaries (no Rust toolchain)
+
+Each [release](https://github.com/steph4n-gh/chronos-spectral/releases) carries, for Linux (x86-64 and arm64, glibc `2.28+`), macOS (arm64 and x86-64), and Windows (x86-64), a `chronos-audit` wheel and an archive with the `chronos` CLI, the `chronos_capi` shared library, and `chronos.h`. `ffmpeg` and `ffprobe` must be on `PATH` to read video files.
+
+```bash
+# Python 3.9+ audit verifier (macOS arm64 shown; pick the wheel for your platform)
+gh release download v3.5.0 -R steph4n-gh/chronos-spectral -p '*macosx_11_0_arm64.whl'
+pip install ./chronos_audit-3.5.0-py3-none-macosx_11_0_arm64.whl
+chronos-audit scan clip.mp4 --profile standard
+
+# Native CLI and C library
+gh release download v3.5.0 -R steph4n-gh/chronos-spectral -p '*macos-arm64.tar.gz'
+tar -xzf chronos-spectral-v3.5.0-macos-arm64.tar.gz
+./chronos-spectral-v3.5.0-macos-arm64/chronos analyze clip.mp4 --hd --ndjson -
+```
+
+`SHA256SUMS` in the same release covers every file. The macOS binaries are not notarized: if you download them with a browser, run `xattr -d com.apple.quarantine <file>` first.
+
+### Native CLI, C ABI v4, and Python `chronos-audit` SDK from source
 
 Build the multi-instance native shared library (`libchronos_capi`), parallel `chronos` CLI, and run the zero-dependency Python 8-axis physics integrity auditor:
 
@@ -127,7 +173,7 @@ cargo build --release --manifest-path native/capi/Cargo.toml --target host-tuple
 cargo build --release --manifest-path native/Cargo.toml --target host-tuple --bin chronos --features hires-720p
 
 # Audit any local MP4 or compare two clips across 8 physical laws (zero ML weights)
-python3 native/python/chronos_audit.py scan web/samples/juggling_ballistic.mp4 --profile standard
+python3 native/python/chronos_audit.py scan web/samples/galileo_pendulum_peg.mp4 --profile standard
 python3 native/python/chronos_audit.py compare web/samples/wind_lifting_cylinder_cp.mp4 web/samples/real_karman_mri_cylinder.mp4 --profile dense_fluid
 ```
 
@@ -184,15 +230,17 @@ Running the standalone Q2 association ablation (`node scripts/benchmark_1000.mjs
 
 ### Real-camera physics and occlusion calibration clips
 
-`scripts/calibrate_mp4.mjs` checks CLEAR-MOT trajectories, negative non-periodic gates, SD/HD gravity scaling, and physical invariants across compressed open-licensed H.264 clips:
+`scripts/calibrate_mp4.mjs` checks CLEAR-MOT trajectories, negative non-periodic gates, SD/HD gravity scaling, and physical invariants across compressed open-licensed H.264 clips. The values are what `node scripts/calibrate_mp4.mjs --gate` and `--hd --gate` print for the committed `v3.5.0` binary:
 
-| Sample clip | Mathematical proof target | SD (`320x180`) Recall / RMSE | HD (`640x360`) Recall / RMSE | Verified HD physics proof |
-| :--- | :--- | :--- | :--- | :--- |
-| [juggling_ballistic.mp4](./web/samples/juggling_ballistic.mp4) (`25 fps`) | Mode A multi-arc `g_hat` and flight angle | `75.9%` / `9.30 px` | `77.6%` / `15.18 px` | `6`-arc Auto-`g` (`1.7%` SD/HD `2x` err), `0` false Hz |
-| [roundabout_occlusion.mp4](./web/samples/roundabout_occlusion.mp4) (`24 fps`) | Mode A gantry bridge + homography `H` | `94.0%` / `9.99 px` | `93.0%` / `18.22 px` | `9f` Hermite bridges, `0` false pivots, `0` false Hz |
-| [galileo_pendulum_peg.mp4](./web/samples/galileo_pendulum_peg.mp4) (`30 fps`) | Kasa virtual pivot and swing angle | `100.0%` / `7.81 px` | `100.0%` / `3.20 px` | `61f` synchronized virtual pivot (`0` IDSW) |
-| [harmonic_metronome_phase.mp4](./web/samples/harmonic_metronome_phase.mp4) (`30 fps`) | Mode B Nikko `96 BPM` (`0.80 Hz`) + pivot | `89.0%` / `14.05 px` | `96.0%` / `24.64 px` | `108f` `0.82 Hz` lock (`SD 0.80 Hz`) + `110f` pivot |
-| [carom_billiards_impulses.mp4](./web/samples/carom_billiards_impulses.mp4) (`30 fps`) | Mode C deflection, `v+/v-`, and `H` | `92.6%` / `9.54 px` | `93.3%` / `19.80 px` | `30` L1 strikes + `117.3 deg` (`SD 27.2 deg`) scatter (`0` false Hz) |
+| Sample clip | Mathematical proof target | SD (`320x180`) Recall / RMSE | HD (`640x360`) Recall / RMSE | HD Precision / HOTA | HD physics readouts |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [juggling_ballistic.mp4](./web/samples/juggling_ballistic.mp4) (`25 fps`) | Mode A multi-arc `g_hat` and flight angle | `70.7%` / `7.14 px` | `70.7%` / `13.71 px` | `26.1%` / `33.6%` | `7`-arc Auto-`g` (`8.2%` SD/HD `2x` err), `0` false Hz |
+| [roundabout_occlusion.mp4](./web/samples/roundabout_occlusion.mp4) (`24 fps`) | Mode A gantry bridge + homography `H` | `93.7%` / `10.38 px` | `92.3%` / `21.83 px` | `29.9%` / `30.1%` | `15f` Hermite bridges, `0` false pivots, `0` false Hz |
+| [galileo_pendulum_peg.mp4](./web/samples/galileo_pendulum_peg.mp4) (`30 fps`) | Kasa virtual pivot and swing angle | `100.0%` / `10.79 px` | `100.0%` / `3.32 px` | `69.9%` / `81.8%` | `169f` synchronized virtual pivot (`0` IDSW) |
+| [harmonic_metronome_phase.mp4](./web/samples/harmonic_metronome_phase.mp4) (`30 fps`) | Mode B Nikko `96 BPM` (`0.80 Hz`) + pivot | `87.3%` / `13.36 px` | `82.1%` / `17.85 px` | `24.4%` / `26.9%` | `151f` `0.82 Hz` lock (`SD 0.79 Hz`) + `88f` pivot |
+| [carom_billiards_impulses.mp4](./web/samples/carom_billiards_impulses.mp4) (`30 fps`) | Mode C deflection, `v+/v-`, and `H` | `85.3%` / `9.76 px` | `93.3%` / `19.75 px` | `62.6%` / `53.9%` | `9` percussive strike triggers, `101` impact-regime frames (`0` false Hz) |
+
+The reference labels for these clips are machine-generated and incomplete, so correct tracks on unlabelled objects count as false positives and the precision and HOTA columns are lower bounds that are only useful for comparing trackers; see [External Baselines](./docs/EXTERNAL_BASELINES.md#ground-truth).
 
 In paired sparse-mode parity testing across all 13 non-swarm calibration clips (`52/52` SD/HD checks, `624` length-preselected trials, `467,448` warm frames), enabling `Auto-Density` swarm probing imposes `< 1 microsecond` (`0.00067 ms`) pooled upper-95th-percentile overhead with `0` output mismatches against `Swarm: Off`.
 
@@ -203,6 +251,7 @@ In paired sparse-mode parity testing across all 13 non-swarm calibration clips (
 | [Architecture and Math](./docs/ARCHITECTURE_AND_MATH.md) | Explanation | `448`-page Arena layout (`29,080,704 B`), 6/8-DoF ego-motion, Rank-2 ECA, `12`-frame lookahead, bounded Hermite + IRL1 FISTA, `i32.clz` Haar-Morton, Lanczos Fiedler, `3,072`-slot Morton-CSR Auction, `64x36` continuum & Hodge, `256x128` BOS scratch bus (`P1..P5`), RS vibrometry, zero-ML depth & stereo, pocket wind tunnel, kHz elastography, native SDK, and 8-axis physics audit. |
 | [UI and Telemetry Guide](./docs/UI_TELEMETRY_GUIDE.md) | Reference | Region-by-region manual for the v3.5.0 Optical Physics Instrument with `17` Retina screenshots, verified `194,400`-state FSM, shared BOS scratch bus, `53`-recipe Presets Drawer, Audit A/B bench, `56`-column export schema, and complete Wasm + Native C ABI appendices. |
 | [Acquisition and Failure Modes](./docs/ACQUISITION_AND_FAILURE_MODES.md) | Explanation and Reference | Mandatory acquisition profiles, `1:1` native ROI vs codec quantization floors, pinhole perspective bounds, tripod BOS, rolling-shutter/Hodge/conservation guards, monocular/stereo depth refusals, pocket wind-tunnel divergence and dense-LK caps, elastography aliasing/mutex guards, and 8-axis audit `NA` semantics. |
+| [External Baselines](./docs/EXTERNAL_BASELINES.md) | Reference | `YOLO26` + `ByteTrack`, `OpenCV` (MOG2 / Otsu + SORT, Shi-Tomasi + LK), and `trackpy` run on the Gate Q scenes and the five real calibration clips and scored with this project's metric code: accuracy, latency, memory, ground-truth provenance, where each baseline wins, and the limits of the comparison. |
 | [Verification and Benchmarks](./docs/VERIFICATION_AND_BENCHMARKS.md) | How-to and Reference | CLI verification recipes (`--check`, `--native-check`, `--e2e`, `gate_i*.mjs`, `verify_ui_fsm.mjs`, `calibrate_mp4.mjs`, `benchmark_1000.mjs`, `capture_docs_media.mjs`), `v3.5.0` static binary audit, Gates `A-Q`, `I0-I10n`, `X`, `S`, `N`, `UI`, Chrome CDP Steps `1-14`, CSTRACE parity, Miri shards, CI architecture, and native-vs-wasm benchmark records. |
 
 ## Repository layout
@@ -210,10 +259,10 @@ In paired sparse-mode parity testing across all 13 non-swarm calibration clips (
 - [LICENSE](./LICENSE) and [NOTICE](./NOTICE): Apache License 2.0 terms for code, scripts, docs, and `web/chronos_spectral.wasm`, plus Section 4(d) notice separating standalone media clips.
 - [Cargo.toml](./Cargo.toml), [rust-toolchain.toml](./rust-toolchain.toml), and [.cargo/config.toml](./.cargo/config.toml): Zero-dependency `cdylib` Wasm build pinned to Rust `1.99.0` (`opt-level = 3`, fat LTO, `panic = "abort"`, `+simd128`, `16 KiB` stack, `initial-memory = max-memory = 448` pages).
 - [src/](./src/lib.rs): Core `#![no_std]` kernel (`lib.rs`, `ego_motion.rs`, `fista.rs`, `lanczos.rs`, `physics_id.rs`, `soa_tracks.rs`, `continuum_physics.rs`, `bos.rs`, `hodge.rs`, `vibrometry.rs`, `depth.rs`, `wind_tunnel.rs`, `elastography.rs`, `simd_ops.rs`, `simd/{mod,scalar,neon,sse,conformance}.rs`, and native-only `native.rs`).
-- [native/](./native/Cargo.toml): Multi-instance native Rust library (`native/Cargo.toml`), parallel `chronos` CLI (`native/cli/main.rs`), CSTRACE bit-parity replay driver (`native/replay/`), C11/C++11 ABI v4 crate and header (`native/capi/`, `native/include/chronos.h`), zero-dependency Python bindings + `chronos-audit` 8-axis verifier (`native/python/`), and native/Miri test suites (`native/tests/`).
+- [native/](./native/Cargo.toml): Multi-instance native Rust library (`native/Cargo.toml`), parallel `chronos` CLI (`native/cli/main.rs`), CSTRACE bit-parity replay driver (`native/replay/`), C11/C++11 ABI v4 crate and header (`native/capi/`, `native/include/chronos.h`), zero-dependency Python bindings + `chronos-audit` 8-axis verifier with its stdlib-only wheel builder (`native/python/`, `native/python/build_wheel.py`), and native/Miri test suites (`native/tests/`).
 - [web/](./web/): Unified v3.5.0 precision-graphite Optical Physics Instrument ([web/index.html](./web/index.html), [web/deck.html](./web/deck.html), [web/styles/](./web/styles/), [web/ui/](./web/ui/) with verified `194,400`-state FSM and `53` recipes), Worker + WebGL2 + WebCodecs compositor ([web/worker.js](./web/worker.js)), prebuilt `web/chronos_spectral.wasm`, and `41` sample MP4 clips ([web/samples/ATTRIBUTION.md](./web/samples/ATTRIBUTION.md)).
-- [scripts/](./scripts/): Build/audit pipeline ([build.sh](./build.sh)), math/metrology/depth/wind/elasto/audit gates (`gate_i*.mjs`, `gate_abi_fuzz.mjs`, `gate_simd_conformance.mjs`, `gate_native_parity.mjs`), UI FSM and contract checks (`verify_ui_fsm.mjs`, `check_ui_contract.mjs`), Chrome CDP E2E (`e2e_browser.mjs`), calibration and swarm benchmarks (`calibrate_mp4.mjs`, `benchmark_1000.mjs`), local HTTP 206 / fMP4 relay (`dev_server.mjs`), and docs media generator (`capture_docs_media.mjs`).
-- [.github/workflows/](./.github/workflows/ci.yml): Blocking CI over Wasm SIMD128 + Chrome E2E (Linux x86-64 SSE), Apple Silicon NEON (`--native-check`), and Linux x86-64 scalar parity (`ci.yml`); separate non-blocking 6-shard Stacked-Borrows Miri workflow (`miri.yml`); and automatic GitHub Pages static deployment of `web/` after blocking CI passes (`pages.yml`).
+- [scripts/](./scripts/): Build/audit pipeline ([build.sh](./build.sh)), math/metrology/depth/wind/elasto/audit gates (`gate_i*.mjs`, `gate_abi_fuzz.mjs`, `gate_simd_conformance.mjs`, `gate_native_parity.mjs`), UI FSM and contract checks (`verify_ui_fsm.mjs`, `check_ui_contract.mjs`), Chrome CDP E2E (`e2e_browser.mjs`), calibration and swarm benchmarks (`calibrate_mp4.mjs`, `benchmark_1000.mjs`), local HTTP 206 / fMP4 relay (`dev_server.mjs`), docs media generator (`capture_docs_media.mjs`), release packager (`package_release.py`), and the external baseline runners and results ([scripts/baselines/](./scripts/baselines/README.md)).
+- [.github/workflows/](./.github/workflows/ci.yml): Blocking CI over Wasm SIMD128 + Chrome E2E (Linux x86-64 SSE), Apple Silicon NEON (`--native-check`), Linux x86-64 scalar parity, and Windows x86-64 MSVC SSE (`ci.yml`); prebuilt release archives and wheels for five platforms (`release.yml`); on-demand x86-64 SSE timing on hosted runners (`bench-x86_64.yml`); separate non-blocking 6-shard Stacked-Borrows Miri workflow (`miri.yml`); and automatic GitHub Pages static deployment of `web/` after blocking CI passes (`pages.yml`).
 
 ## Scope limits
 
@@ -223,6 +272,8 @@ In paired sparse-mode parity testing across all 13 non-swarm calibration clips (
 - Rolling-shutter vibrometry, kHz elastography, and audio-optical Welch coupling require calibrated `dt_row_us`, exposure $T_e$, monotonic timestamps, `1:1` native scan alignment, and synchronized clocks; out-of-spec acquisition, shutter nulls (`|H(f)| < 0.05`), spatial aliasing, or clock drift refuse cleanly.
 - Pocket wind-tunnel pressure/lift/drag requires quasi-2D divergence-free planar PIV flow around an enclosed void ($\beta_1 \ge 1$); dense-LK Mode `3` caps at `READY_FIELD_ONLY` with zero $C_p$/$C_L$/$C_D$.
 - Six Dual Projected-FISTA iterations run in bounded constant time per frame and export an explicit convex duality gap $P(X) - D(u)$ instead of iterating to machine precision.
+- The `chronos-audit` verifier is a screening tool, not a detector of generated video. With the `standard` profile, the five real-camera calibration clips grade `1` `PASS` (`galileo_pendulum_peg`), `2` `WARN` (`roundabout_occlusion`, `carom_billiards_impulses`), and `2` `FAIL` (`juggling_ballistic`, `harmonic_metronome_phase`, both on `ODE_LAW_BREAK` spans), so a `FAIL` on real footage is possible and each violation span should be inspected.
+- The comparison against external trackers covers point tracking on this project's own scenes only ([External Baselines](./docs/EXTERNAL_BASELINES.md#limits)): the real-clip labels are weak, the dense scenes are noise-free, and crossing, occlusion, exposure, and camera-motion behaviour was not compared.
 - Real-camera MP4 files exercise the identical `<video>` / WebCodecs to RGBA to Wasm SIMD128 execution path as live camera feeds, deterministically testing H.264 compression and auto-exposure drift, but offline files do not measure physical camera-to-display photon latency on human subjects.
 
 ## License and attribution

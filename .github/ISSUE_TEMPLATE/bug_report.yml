@@ -1,0 +1,54 @@
+name: Bug or wrong measurement
+description: Something crashes, a gate fails, or the instrument reports a value you can show is wrong.
+labels: [bug]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where does it happen?
+      options:
+        - Browser instrument (live site or local web/)
+        - chronos CLI
+        - C ABI / shared library
+        - Python chronos-audit
+        - Build or verification scripts (build.sh, gates)
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag, commit SHA, or "live site" with the date you opened it.
+      placeholder: v3.5.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and CPU, plus browser and version for the instrument, or Rust / Node.js / Python versions for native use.
+      placeholder: macOS 15 arm64, Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a wrong measurement, give the reported value and the value you expected, with how you know the expected one.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, or the preset key and controls you used. Attach the clip or the exported recipe JSON if you have the right to share it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Error text, gate output, or the JSON record. Paste the text, not a screenshot of it.
+      render: text
