@@ -237,9 +237,23 @@ pub unsafe fn rgba_tile16_to_chroma_simd128(
     rgba_tiles_run_to_chroma_simd128(rgba_ptr, luma_ptr, rg_ptr, by_ptr, stride, x0, 1, y0, y_end);
 }
 
+/// One row's mean luma from the four accumulators of its columns `0..4`, `4..8`, `8..12` and
+/// `12..16` (mod 16): the reduction `compute_row_luma_means_simd128` applies.
+#[inline(always)]
+unsafe fn row_luma_mean(acc: &[v128; 4], inv_fw: f32) -> f32 {
+    let mean = hsum_f32x4(f32x4_add(f32x4_add(acc[0], acc[1]), f32x4_add(acc[2], acc[3]))) * inv_fw;
+    if mean.is_finite() {
+        mean.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// Fused single-pass RGBA8 -> planar `luma` unpack AND `160x90` box-pooled pyramid
 /// construction in registers (`chroma_rg`/`chroma_by` deferred to lazy per-16x16-tile fill),
-/// returning sampled `sum(y^2)` at `k % 16 == 0` for exposure-RMS estimation.
+/// returning sampled `sum(y^2)` at `k % 16 == 0` for exposure-RMS estimation. The two fused
+/// resolutions also write each row's mean luma to `row_means` and return `true` with it; for any
+/// other geometry the caller runs `compute_row_luma_means_simd128`.
 #[inline(never)]
 pub unsafe fn rgba_to_planar_and_pool160_simd128(
     rgba_ptr: *const u8,
@@ -252,7 +266,8 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
     frame_w: usize,
     frame_h: usize,
     scale_px: usize,
-) -> f32 {
+    row_means: &mut [f32; crate::MAX_FRAME_H],
+) -> (f32, bool) {
     let dot_luma = i16x8(9798, 19235, 3735, 0, 9798, 19235, 3735, 0);
     let dot_rgb_fold = i16x8(1, -1, 1, 0, 1, -1, 1, 0);
     let inv_q15_255 = f32x4_splat(1.0 / (32768.0 * 255.0));
@@ -286,13 +301,13 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
     macro_rules! sum2_rows_luma_col4 {
         ($off0:expr, $off1:expr) => {{
             let (y0, yi0, p01_0, p23_0) = unpack_luma_i16_4!($off0);
-            let (_, yi1, p01_1, p23_1) = unpack_luma_i16_4!($off1);
+            let (y1, yi1, p01_1, p23_1) = unpack_luma_i16_4!($off1);
             let v01 = i16x8_add(p01_0, p01_1);
             let v23 = i16x8_add(p23_0, p23_1);
             let s01 = i16x8_add(v01, i64x2_shuffle::<1, 0>(v01, v01));
             let s23 = i16x8_add(v23, i64x2_shuffle::<1, 0>(v23, v23));
             let rgb2 = i32x4_dot_i16x8(i64x2_shuffle::<0, 2>(s01, s23), dot_rgb_fold);
-            (y0, i32x4_add(yi0, yi1), rgb2)
+            (y0, y1, i32x4_add(yi0, yi1), rgb2)
         }};
     }
 
@@ -327,15 +342,21 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
             let r0 = py * 640;
             let r1 = r0 + 320;
             let pyr_row = py * 160;
+            let mut acc = [[f32x4_splat(0.0); 4]; 2];
             let mut px = 0usize;
             while px + 4 <= 160 {
                 let off0 = r0 + px * 2;
                 let off1 = r1 + px * 2;
-                let (y0a, ya, rgb_ab) = sum2_rows_luma_col4!(off0, off1);
+                let (y0a, y1a, ya, rgb_ab) = sum2_rows_luma_col4!(off0, off1);
                 if (px & 12) == 0 {
                     y_sq_v = f32x4_add(y_sq_v, f32x4_mul(y0a, y0a));
                 }
-                let (_, yb, rgb_cd) = sum2_rows_luma_col4!(off0 + 4, off1 + 4);
+                let (y0b, y1b, yb, rgb_cd) = sum2_rows_luma_col4!(off0 + 4, off1 + 4);
+                let q = (px >> 1) & 2;
+                acc[0][q] = f32x4_add(acc[0][q], y0a);
+                acc[0][q + 1] = f32x4_add(acc[0][q + 1], y0b);
+                acc[1][q] = f32x4_add(acc[1][q], y1a);
+                acc[1][q + 1] = f32x4_add(acc[1][q + 1], y1b);
                 let p = pyr_row + px;
                 let pl = f32x4_mul(f32x4_convert_i32x4(horiz_pair2_i32!(ya, yb)), q_luma);
                 let rg_i = i32x4_shuffle::<0, 2, 4, 6>(rgb_ab, rgb_cd);
@@ -347,15 +368,20 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
                 v128_store(pyr_by_ptr.add(p) as *mut v128, pby);
                 px += 4;
             }
+            row_means[py * 2] = row_luma_mean(&acc[0], 1.0 / 320.0);
+            row_means[py * 2 + 1] = row_luma_mean(&acc[1], 1.0 / 320.0);
         }
-        return hsum_f32x4(y_sq_v);
+        row_means[180..].fill(0.0);
+        return (hsum_f32x4(y_sq_v), true);
     }
 
     if scale_px == 2 && frame_w == 640 && frame_h == 360 {
         let s16_luma = f32x4_splat(1.0 / (16.0 * 32768.0 * 255.0));
         let s16_255 = f32x4_splat(1.0 / (16.0 * 255.0));
+        // Row-mean accumulators of the four rows of one pyramid row.
+        let mut acc: [[v128; 4]; 4];
         macro_rules! unpack_hd_luma4 {
-            ($off:expr, $add_ysq:expr) => {{
+            ($off:expr, $add_ysq:expr, $acc:expr) => {{
                 let o = $off;
                 let px = v128_load(rgba_ptr.add(o * 4) as *const v128);
                 let p01 = u16x8_extend_low_u8x16(px);
@@ -368,6 +394,7 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
                 );
                 let y = f32x4_mul(f32x4_convert_i32x4(y_i), inv_q15_255);
                 v128_store(luma_ptr.add(o) as *mut v128, y);
+                $acc = f32x4_add($acc, y);
                 if $add_ysq {
                     y_sq_v = f32x4_add(y_sq_v, f32x4_mul(y, y));
                 }
@@ -375,16 +402,16 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
             }};
         }
         macro_rules! sum4_hd_col4 {
-            ($off:expr, $add_ysq:expr) => {{
+            ($off:expr, $add_ysq:expr, $c:expr) => {{
                 let o = $off;
-                let (mut acc01, mut acc23) = unpack_hd_luma4!(o, $add_ysq);
-                let (p01_1, p23_1) = unpack_hd_luma4!(o + 640, $add_ysq);
+                let (mut acc01, mut acc23) = unpack_hd_luma4!(o, $add_ysq, acc[0][$c]);
+                let (p01_1, p23_1) = unpack_hd_luma4!(o + 640, $add_ysq, acc[1][$c]);
                 acc01 = i16x8_add(acc01, p01_1);
                 acc23 = i16x8_add(acc23, p23_1);
-                let (p01_2, p23_2) = unpack_hd_luma4!(o + 1280, $add_ysq);
+                let (p01_2, p23_2) = unpack_hd_luma4!(o + 1280, $add_ysq, acc[2][$c]);
                 acc01 = i16x8_add(acc01, p01_2);
                 acc23 = i16x8_add(acc23, p23_2);
-                let (p01_3, p23_3) = unpack_hd_luma4!(o + 1920, $add_ysq);
+                let (p01_3, p23_3) = unpack_hd_luma4!(o + 1920, $add_ysq, acc[3][$c]);
                 acc01 = i16x8_add(acc01, p01_3);
                 acc23 = i16x8_add(acc23, p23_3);
                 let v4 = i16x8_add(acc01, acc23);
@@ -394,11 +421,11 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
         macro_rules! pool_hd_col4 {
             ($r0:expr, $pyr_row:expr, $px:expr, $add_ysq:expr) => {{
                 let off0 = $r0 + $px * 4;
-                let ba = sum4_hd_col4!(off0, $add_ysq);
-                let bb = sum4_hd_col4!(off0 + 4, false);
+                let ba = sum4_hd_col4!(off0, $add_ysq, 0);
+                let bb = sum4_hd_col4!(off0 + 4, false, 1);
                 let blk_ab = i64x2_shuffle::<0, 2>(ba, bb);
-                let bc = sum4_hd_col4!(off0 + 8, false);
-                let bd = sum4_hd_col4!(off0 + 12, false);
+                let bc = sum4_hd_col4!(off0 + 8, false, 2);
+                let bd = sum4_hd_col4!(off0 + 12, false, 3);
                 let blk_cd = i64x2_shuffle::<0, 2>(bc, bd);
                 let p = $pyr_row + $px;
                 let pl = f32x4_mul(
@@ -429,6 +456,7 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
         for py in 0..90usize {
             let r0 = py * 2560;
             let pyr_row = py * 160;
+            acc = [[f32x4_splat(0.0); 4]; 4];
             for px_blk in 0..10usize {
                 let px = px_blk * 16;
                 pool_hd_col4!(r0, pyr_row, px, true);
@@ -436,8 +464,12 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
                 pool_hd_col4!(r0, pyr_row, px + 8, false);
                 pool_hd_col4!(r0, pyr_row, px + 12, false);
             }
+            for (k, a) in acc.iter().enumerate() {
+                row_means[py * 4 + k] = row_luma_mean(a, 1.0 / 640.0);
+            }
         }
-        return hsum_f32x4(y_sq_v);
+        row_means[360..].fill(0.0);
+        return (hsum_f32x4(y_sq_v), true);
     }
 
     let pixels = frame_w * frame_h;
@@ -452,7 +484,7 @@ pub unsafe fn rgba_to_planar_and_pool160_simd128(
         y_sq += v * v;
         k += 16;
     }
-    y_sq
+    (y_sq, false)
 }
 
 /// Centered Rank-2 Guarded ECA Subspace Regression & Uncensored Evaluation:
