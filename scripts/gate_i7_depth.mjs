@@ -28,8 +28,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WASM_PATH = path.resolve(
   process.argv.find((a) => a.startsWith('--wasm='))?.split('=')[1] ||
     path.join(ROOT, 'web', 'chronos_spectral.wasm')

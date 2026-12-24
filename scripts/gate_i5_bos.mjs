@@ -27,8 +27,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_WASM = path.join(ROOT, 'web', 'chronos_spectral.wasm');
 
 const wasmArg = process.argv.slice(2).find((a) => a.startsWith('--wasm='));

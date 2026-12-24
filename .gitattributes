@@ -1,0 +1,10 @@
+# Every text file is LF in the working tree on every platform. Without this, Git for Windows checks
+# sources out with CRLF (core.autocrlf), and the scripts that parse src/*.rs, build.sh and their own
+# source with "\n" patterns (the trace region table, the canonical trace recorder) would misread them.
+* text=auto eol=lf
+
+*.wasm binary
+*.mp4 binary
+*.png binary
+*.gif binary
+*.jpg binary
